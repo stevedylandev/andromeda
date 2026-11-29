@@ -238,5 +238,21 @@
     }
   });
 
+  const renameDetails = document.querySelector("details.rename");
+  const renameForm = document.querySelector(".rename-form");
+  if (renameDetails && renameForm) {
+    renameDetails.addEventListener("toggle", () => {
+      if (!renameDetails.open) return;
+      const input = renameForm.querySelector("input[name='title']");
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    });
+    renameForm.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") renameDetails.open = false;
+    });
+  }
+
   scrollToLatest();
 })();

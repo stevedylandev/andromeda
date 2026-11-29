@@ -3,16 +3,21 @@
   {{ template "sidebar" . }}
   <main class="chat-main" data-conversation-id="{{ .Conversation.ShortID }}">
     <header class="chat-header">
-      <div>
+      <div class="chat-header-title">
         <p class="eyebrow">Conversation</p>
         <h1 id="conversation-heading">{{ .Conversation.Title }}</h1>
-        <form method="post" action="/conversations/{{ .Conversation.ShortID }}/rename" class="rename-form">
-          <input type="text" name="title" value="{{ .Conversation.Title }}" maxlength="60" aria-label="Conversation title" required />
-          <button type="submit" class="secondary">Rename</button>
+      </div>
+      <div class="chat-header-actions">
+        <details class="rename">
+          <summary class="link-button">Rename</summary>
+        </details>
+        <form method="post" action="/conversations/{{ .Conversation.ShortID }}/delete" onsubmit="return confirm('Delete this conversation?')">
+          <button type="submit" class="link-button danger">Delete</button>
         </form>
       </div>
-      <form method="post" action="/conversations/{{ .Conversation.ShortID }}/delete" onsubmit="return confirm('Delete this conversation?')">
-        <button type="submit" class="link-button danger">Delete</button>
+      <form method="post" action="/conversations/{{ .Conversation.ShortID }}/rename" class="rename-form">
+        <input type="text" name="title" value="{{ .Conversation.Title }}" maxlength="60" aria-label="Conversation title" required />
+        <button type="submit" class="secondary">Save</button>
       </form>
     </header>
 

@@ -92,6 +92,9 @@ func TestAuthenticatedWebPages(t *testing.T) {
 	if !strings.Contains(string(body), "No conversations yet") {
 		t.Fatalf("empty conversation should be hidden from the sidebar: %s", body)
 	}
+	if !strings.Contains(string(body), `<details class="rename">`) || !strings.Contains(string(body), ">Save</button>") {
+		t.Fatalf("rename toggle missing from chat header: %s", body)
+	}
 
 	form = url.Values{"title": {"  Tea   arrangements "}}
 	request, _ = http.NewRequest(http.MethodPost, server.URL+location+"/rename", strings.NewReader(form.Encode()))

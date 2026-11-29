@@ -136,17 +136,48 @@ body.login-body {
 
 .chat-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
   border-bottom: 1px solid #333;
   padding-bottom: 0.75rem;
 }
 
-.rename-form {
+.chat-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-header-actions {
   display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.rename summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.rename summary::-webkit-details-marker {
+  display: none;
+}
+
+.rename[open] summary {
+  opacity: 0.7;
+}
+
+.rename-form {
+  display: none;
+  flex-basis: 100%;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+}
+
+/* Revealing the rename toggle expands the form as a full-width header row,
+   pushing the messages down instead of floating over them. */
+.chat-header:has(.rename[open]) .rename-form {
+  display: flex;
 }
 
 .rename-form input {
