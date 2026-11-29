@@ -1,0 +1,20 @@
+{{ define "message-content" }}
+<article class="message {{ .Role }}" data-message-id="{{ .ID }}">
+  <div class="message-meta">
+    <strong>{{ if eq .Role "user" }}You{{ else }}Jeeves{{ end }}</strong>
+    <time datetime="{{ .CreatedAt }}">{{ formatTime .CreatedAt }}</time>
+  </div>
+  {{ if .Reasoning }}
+    <details class="thinking">
+      <summary>Thinking...</summary>
+      <div class="thinking-text">{{ .Reasoning }}</div>
+    </details>
+  {{ end }}
+  <div class="message-content{{ if eq .Role "assistant" }} rendered{{ end }}">{{ if eq .Role "assistant" }}{{ .Rendered }}{{ else }}{{ .Content }}{{ end }}</div>
+  {{ if .Attachments }}
+    <ul class="attachment-list" aria-label="Attachments">
+      {{ range .Attachments }}<li class="attachment-chip">{{ .Filename }}</li>{{ end }}
+    </ul>
+  {{ end }}
+</article>
+{{ end }}

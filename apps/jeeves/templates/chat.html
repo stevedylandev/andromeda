@@ -1,0 +1,54 @@
+{{ define "chat-page" }}
+<div class="app-layout">
+  {{ template "sidebar" . }}
+  <main class="chat-main" data-conversation-id="{{ .Conversation.ShortID }}">
+    <header class="chat-header">
+      <div>
+        <p class="eyebrow">Conversation</p>
+        <h1 id="conversation-heading">{{ .Conversation.Title }}</h1>
+      </div>
+      <form method="post" action="/conversations/{{ .Conversation.ShortID }}/delete" onsubmit="return confirm('Delete this conversation?')">
+        <button type="submit" class="link-button danger">Delete</button>
+      </form>
+    </header>
+
+    {{ if .Error }}<p class="error" role="alert">{{ .Error }}</p>{{ end }}
+    <section id="messages" class="messages" aria-live="polite" aria-label="Messages">
+      {{ if .Messages }}
+        {{ range .Messages }}{{ template "message-content" . }}{{ end }}
+      {{ else }}
+        <div class="empty chat-empty" id="empty-state">No messages yet. Jeeves is standing by.</div>
+      {{ end }}
+    </section>
+
+    <form id="composer" class="composer" data-message-url="/conversations/{{ .Conversation.ShortID }}/messages" data-render-base="/conversations/{{ .Conversation.ShortID }}/messages/">
+      <div class="composer-top">
+        {{ if gt (len .Models) 1 }}
+          <div class="model-field">
+            <label for="model">Model</label>
+            <select id="model" name="model">
+              {{ range .Models }}<option value="{{ . }}"{{ if eq . $.Conversation.Model }} selected{{ end }}>{{ . }}</option>{{ end }}
+            </select>
+          </div>
+        {{ else }}
+          <input type="hidden" name="model" value="{{ .Conversation.Model }}" />
+          <span class="model-name">{{ .Conversation.Model }}</span>
+        {{ end }}
+        <span class="composer-hint">Enter to send · Shift+Enter for a new line</span>
+      </div>
+      <label for="content">Message</label>
+      <textarea id="content" name="content" rows="3" placeholder="How can Jeeves help, sir?" autofocus></textarea>
+      <div class="form-field">
+        <label for="files">Attachments <span class="muted">(images, PDFs up to 10 MB; text up to 200 KB)</span></label>
+        <input type="file" id="files" name="files" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.c,.cc,.cpp,.css,.csv,.go,.h,.java,.js,.json,.jsx,.md,.py,.rs,.sh,.sql,.toml,.ts,.tsx,.txt,.xml,.yaml,.yml" />
+      </div>
+      <p id="composer-status" class="composer-status" role="status" aria-live="polite"></p>
+      <div class="composer-actions">
+        <button id="send-button" type="submit">Send</button>
+        <button id="stop-button" type="button" class="secondary" hidden>Stop</button>
+      </div>
+      <noscript><p class="error">JavaScript is required for streaming chat.</p></noscript>
+    </form>
+  </main>
+</div>
+{{ end }}

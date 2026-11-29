@@ -122,6 +122,15 @@ services:
       - habbits_data:/data
     env_file: apps/habbits/.env
 
+  jeeves:
+    image: ghcr.io/stevedylandev/andromeda/jeeves:latest
+    restart: unless-stopped
+    ports:
+      - "4310:3000"
+    volumes:
+      - jeeves_data:/data
+    env_file: apps/jeeves/.env
+
   backup:
     image: ghcr.io/stevedylandev/andromeda/backup:latest
     volumes:
@@ -136,6 +145,7 @@ services:
       - blobs_data:/data/blobs:ro
       - quotes_data:/data/quotes:ro
       - habbits_data:/data/habbits:ro
+      - jeeves_data:/data/jeeves:ro
     env_file: apps/backup/.env
     restart: unless-stopped
 
@@ -176,3 +186,6 @@ volumes:
   habbits_data:
     external: true
     name: habbits_habbits-data
+  jeeves_data:
+    external: true
+    name: jeeves_jeeves-data

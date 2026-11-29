@@ -3,6 +3,7 @@ target/
 .github/
 .gitignore
 *.md
+!apps/jeeves/prompt.md
 LICENSE
 
 # App databases and bulk seed data must never enter an image build context.

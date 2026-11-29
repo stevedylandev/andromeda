@@ -1,0 +1,25 @@
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: apps/jeeves/Dockerfile
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=${PORT:-3000}
+      - JEEVES_DB_PATH=/data/jeeves.sqlite
+      - JEEVES_PASSWORD=${JEEVES_PASSWORD:-changeme}
+      - JEEVES_MODELS=${JEEVES_MODELS:-openai/gpt-5.2}
+      - JEEVES_MODEL=${JEEVES_MODEL:-openai/gpt-5.2}
+      - JEEVES_TOOLS=${JEEVES_TOOLS:-}
+      - JEEVES_SYSTEM_PROMPT=${JEEVES_SYSTEM_PROMPT:-}
+      - JEEVES_SYSTEM_PROMPT_FILE=${JEEVES_SYSTEM_PROMPT_FILE:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+    volumes:
+      - jeeves-data:/data
+    restart: unless-stopped
+
+volumes:
+  jeeves-data:

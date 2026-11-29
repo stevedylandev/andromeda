@@ -1,0 +1,17 @@
+{{ define "index-page" }}
+<div class="app-layout">
+  {{ template "sidebar" . }}
+  <main class="welcome-main">
+    {{ if .Error }}<p class="error" role="alert">{{ .Error }}</p>{{ end }}
+    {{ if .Success }}<p class="success" role="status">{{ .Success }}</p>{{ end }}
+    <section class="welcome">
+      <p class="eyebrow">Your gentleman's personal gentleman</p>
+      <h1>How may I be of service?</h1>
+      <p class="muted">Start a new conversation, or select an earlier one from the sidebar.</p>
+      <form method="post" action="/conversations">
+        <button type="submit">Start a conversation</button>
+      </form>
+    </section>
+  </main>
+</div>
+{{ end }}

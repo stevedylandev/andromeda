@@ -1,0 +1,56 @@
+{{ define "base" }}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#121113" />
+    <title>Jeeves{{ if .Title }} · {{ .Title }}{{ end }}</title>
+    <link rel="stylesheet" href="/assets/darkmatter.css" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body class="{{ if .Authenticated }}app-body{{ else }}login-body{{ end }}">
+    <div class="site-shell">
+      <header class="header app-header">
+        <a href="/" class="logo">Jeeves</a>
+        {{ if .Authenticated }}
+          <nav class="links" aria-label="Account">
+            <a href="/">Conversations</a>
+            <form method="post" action="/logout" class="inline-form">
+              <button type="submit" class="link-button">Log out</button>
+            </form>
+          </nav>
+        {{ end }}
+      </header>
+      {{ if eq .Page "login-page" }}
+        {{ template "login-page" . }}
+      {{ else if eq .Page "index-page" }}
+        {{ template "index-page" . }}
+      {{ else if eq .Page "chat-page" }}
+        {{ template "chat-page" . }}
+      {{ end }}
+    </div>
+    {{ if eq .Page "chat-page" }}<script src="/static/app.js" defer></script>{{ end }}
+  </body>
+</html>
+{{ end }}
+
+{{ define "sidebar" }}
+<aside class="sidebar" aria-label="Conversations">
+  <form method="post" action="/conversations">
+    <button type="submit" class="new-chat">+ New chat</button>
+  </form>
+  {{ if .Conversations }}
+    <nav class="conversation-list">
+      {{ range .Conversations }}
+        <a href="/conversations/{{ .ShortID }}" data-conversation-id="{{ .ShortID }}" class="conversation-link{{ if eq .ShortID $.ActiveID }} active{{ end }}">
+          <span class="conversation-title">{{ .Title }}</span>
+          <time datetime="{{ .UpdatedAt }}">{{ formatTime .UpdatedAt }}</time>
+        </a>
+      {{ end }}
+    </nav>
+  {{ else }}
+    <p class="empty">No conversations yet.</p>
+  {{ end }}
+</aside>
+{{ end }}

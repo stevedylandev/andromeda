@@ -1,0 +1,16 @@
+{{ define "login-page" }}
+<main class="login-main">
+  <section>
+    <h1>At your service.</h1>
+    <p class="muted">Enter the password to continue.</p>
+  </section>
+  {{ if .Error }}<p class="error" role="alert">{{ .Error }}</p>{{ end }}
+  <form method="post" action="/login" class="form">
+    <div class="form-field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required autofocus />
+    </div>
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+{{ end }}
