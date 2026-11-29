@@ -83,7 +83,7 @@ func TestOpenRouterStreamChat(t *testing.T) {
 		Tools:      configuredTools("web_search, openrouter:datetime"),
 	}
 	var events []streamEvent
-	err := client.streamChat(context.Background(), "test/model", []chatMessage{{Role: "user", Content: "Hello"}}, func(event streamEvent) error {
+	err := client.StreamChat(context.Background(), "test/model", []chatMessage{{Role: "user", Content: "Hello"}}, func(event streamEvent) error {
 		events = append(events, event)
 		return nil
 	})
@@ -113,7 +113,7 @@ func TestOpenRouterStreamError(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &openRouterClient{APIKey: "secret", BaseURL: server.URL, HTTPClient: server.Client()}
-	err := client.streamChat(context.Background(), "test/model", nil, func(streamEvent) error { return nil })
+	err := client.StreamChat(context.Background(), "test/model", nil, func(streamEvent) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "provider disconnected") {
 		t.Fatalf("error = %v", err)
 	}
@@ -126,7 +126,7 @@ func TestOpenRouterUnexpectedEOF(t *testing.T) {
 	defer server.Close()
 	client := &openRouterClient{APIKey: "secret", BaseURL: server.URL, HTTPClient: server.Client()}
 	var events []streamEvent
-	err := client.streamChat(context.Background(), "test/model", nil, func(event streamEvent) error {
+	err := client.StreamChat(context.Background(), "test/model", nil, func(event streamEvent) error {
 		events = append(events, event)
 		return nil
 	})
@@ -145,7 +145,7 @@ func TestOpenRouterHTTPError(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &openRouterClient{APIKey: "secret", BaseURL: server.URL, HTTPClient: server.Client()}
-	err := client.streamChat(context.Background(), "bad/model", nil, func(streamEvent) error { return nil })
+	err := client.StreamChat(context.Background(), "bad/model", nil, func(streamEvent) error { return nil })
 	if err == nil || err.Error() != "invalid model" {
 		t.Fatalf("error = %v", err)
 	}

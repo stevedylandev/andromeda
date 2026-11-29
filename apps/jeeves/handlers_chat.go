@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -35,8 +33,6 @@ func (a *App) sendMessageHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	unlock := a.lockConversation(conversation.ID)
-	defer unlock()
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -64,6 +60,17 @@ func (a *App) sendMessageHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Enter a message or attach a file", http.StatusBadRequest)
 		return
 	}
+	a.streamChatResponse(w, r, conversation, content, model, attachments)
+}
+
+// streamChatResponse runs the shared send-and-stream core used by both the
+// web multipart handler and the JSON API handler: it locks the conversation,
+// persists the user message, streams the assistant reply over SSE, and saves
+// the completed assistant message.
+func (a *App) streamChatResponse(w http.ResponseWriter, r *http.Request, conversation *Conversation, content, model string, attachments []Attachment) {
+	unlock := a.lockConversation(conversation.ID)
+	defer unlock()
+
 	if err := updateConversationModel(a.DB, conversation.ID, model); err != nil {
 		a.internalError(w, "update conversation model", err)
 		return
@@ -109,7 +116,7 @@ func (a *App) sendMessageHandler(w http.ResponseWriter, r *http.Request) {
 		return writeSSE(w, flusher, event.Type, map[string]string{"text": event.Text})
 	}
 
-	streamErr := a.OpenRouter.streamChat(r.Context(), model, messages, emit)
+	streamErr := a.OpenRouter.StreamChat(r.Context(), model, messages, emit)
 	if streamErr != nil && !errors.Is(streamErr, context.Canceled) && r.Context().Err() == nil {
 		_ = writeSSE(w, flusher, "error", map[string]string{"error": streamErr.Error()})
 	}
@@ -212,58 +219,6 @@ func attachmentMIME(filename string, data []byte) (string, error) {
 		return "", fmt.Errorf("%s is not a supported image, PDF, or UTF-8 text file", filename)
 	}
 	return "text/plain; charset=utf-8", nil
-}
-
-func buildChatMessages(systemPrompt string, history []Message) []chatMessage {
-	messages := make([]chatMessage, 0, len(history)+1)
-	if strings.TrimSpace(systemPrompt) != "" {
-		messages = append(messages, chatMessage{Role: "system", Content: systemPrompt})
-	}
-	for _, message := range history {
-		if message.Role == "assistant" {
-			messages = append(messages, chatMessage{Role: "assistant", Content: message.Content})
-			continue
-		}
-
-		text := message.Content
-		parts := make([]contentPart, 0, len(message.Attachments)+1)
-		for _, attachment := range message.Attachments {
-			dataURL := "data:" + mime.TypeByExtension(path.Ext(attachment.Filename)) + ";base64,"
-			if attachment.MIMEType != "" {
-				dataURL = "data:" + attachment.MIMEType + ";base64,"
-			}
-			dataURL += base64.StdEncoding.EncodeToString(attachment.Data)
-
-			switch {
-			case strings.HasPrefix(attachment.MIMEType, "image/"):
-				parts = append(parts, contentPart{
-					Type:     "image_url",
-					ImageURL: &imageURL{URL: dataURL, Detail: "auto"},
-				})
-			case attachment.MIMEType == "application/pdf":
-				parts = append(parts, contentPart{
-					Type: "file",
-					File: &fileData{Filename: attachment.Filename, FileData: dataURL},
-				})
-			default:
-				text += "\n\n" + fencedAttachment(attachment.Filename, string(attachment.Data))
-			}
-		}
-		if text != "" {
-			parts = append([]contentPart{{Type: "text", Text: text}}, parts...)
-		}
-		messages = append(messages, chatMessage{Role: "user", Content: parts})
-	}
-	return messages
-}
-
-func fencedAttachment(filename, content string) string {
-	language := strings.TrimPrefix(path.Ext(filename), ".")
-	fence := "```"
-	for strings.Contains(content, fence) {
-		fence += "`"
-	}
-	return filename + "\n" + fence + language + "\n" + content + "\n" + fence
 }
 
 func writeSSE(w http.ResponseWriter, flusher http.Flusher, event string, payload any) error {

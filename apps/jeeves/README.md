@@ -2,18 +2,59 @@
 
 A minimal self-hosted AI chat app with a Jeeves persona, streaming OpenRouter
 responses, persistent conversations, optional server-side web/datetime tools,
-and image, PDF, and text attachments.
+and image, PDF, and text attachments. Ships with a web UI and a terminal UI.
 
 ## Run
+
+Web server:
 
 ```sh
 cp .env.example .env
 # Set OPENROUTER_API_KEY and JEEVES_PASSWORD in .env
-go run .
+go run . server
 ```
 
 Jeeves listens on `127.0.0.1:3000` by default. Conversations and attachments
 are stored in `jeeves.sqlite`.
+
+Terminal UI (local mode — reads the same SQLite database and `.env`):
+
+```sh
+go run .            # or: go run . tui [--db PATH]
+```
+
+Terminal UI (remote mode — talks to a running server's API):
+
+```sh
+go run . auth       # save remote URL + API key to ~/.config/jeeves/config.toml
+go run . tui
+# or ad hoc:
+go run . tui -r https://chat.example.com -k $JEEVES_API_KEY
+```
+
+TUI keys: `enter` open, `c` new conversation, `d` delete (with confirm),
+`i`/`enter` write, `ctrl+s` send, `esc` back / abort a streaming reply,
+`m` cycle model, `r` toggle reasoning, `y` copy last reply, `o` open in
+browser (remote), `Y` copy link (remote), `?` help, `q` quit. Attachments
+are web-only for now; the TUI sends text messages.
+
+## HTTP API
+
+When `JEEVES_API_KEY` is set, the server exposes JSON/SSE endpoints for the
+remote TUI (all require the `x-api-key` header; `/api` returns 403 while no
+key is configured):
+
+```
+GET    /api/models
+GET    /api/conversations
+POST   /api/conversations                    {"model": "..."} (optional)
+GET    /api/conversations/{short_id}/messages
+DELETE /api/conversations/{short_id}
+POST   /api/conversations/{short_id}/messages {"content": "...", "model": "..."}
+```
+
+The send endpoint streams the same SSE events as the web UI (`content`,
+`reasoning`, `error`, `done`).
 
 ## Configuration
 
@@ -26,6 +67,8 @@ are stored in `jeeves.sqlite`.
 | `JEEVES_SYSTEM_PROMPT` | Inline system prompt override | embedded Jeeves prompt |
 | `JEEVES_SYSTEM_PROMPT_FILE` | Markdown file used when the inline override is empty | embedded Jeeves prompt |
 | `JEEVES_PASSWORD` | Web login password | `changeme` |
+| `JEEVES_API_KEY` | API key for `/api` endpoints and remote TUI requests | none (`/api` disabled) |
+| `JEEVES_REMOTE_URL` | Default remote URL for the TUI | none (local mode) |
 | `JEEVES_DB_PATH` | SQLite database path | `jeeves.sqlite` |
 | `HOST` | Listen address | `127.0.0.1` |
 | `PORT` | Listen port | `3000` |

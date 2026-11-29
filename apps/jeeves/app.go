@@ -10,7 +10,7 @@ import (
 	"github.com/stevedylandev/andromeda/pkg/auth"
 )
 
-//go:embed templates/*.html static/* prompt.md
+//go:embed templates/*.html static/*
 var appFS embed.FS
 
 type App struct {
@@ -19,6 +19,7 @@ type App struct {
 	Templates    *template.Template
 	Sessions     *auth.Store
 	Password     string
+	APIKey       string
 	CookieSecure bool
 	Models       []string
 	DefaultModel string

@@ -1,128 +1,72 @@
+// Jeeves CLI: self-hosted AI chat with a web UI and a terminal UI.
+//
+//	jeeves                            launch the interactive TUI
+//	jeeves tui [-r URL] [-k KEY]      launch the interactive TUI
+//	jeeves auth                       save remote URL + API key to config
+//	jeeves server [--host H] [--port P] start the web server
+//	jeeves --help
 package main
 
 import (
 	"fmt"
-	"html/template"
-	"log"
-	"log/slog"
-	"net/http"
 	"os"
-	"strings"
 	"time"
 
-	"github.com/stevedylandev/andromeda/pkg/auth"
-	"github.com/stevedylandev/andromeda/pkg/config"
-	"github.com/stevedylandev/andromeda/pkg/sqlite"
+	"github.com/stevedylandev/andromeda/apps/jeeves/internal/ai"
+	"github.com/stevedylandev/andromeda/apps/jeeves/tui"
 )
 
-const defaultModel = "openai/gpt-5.2"
+const defaultModel = ai.DefaultModel
+
+const usage = `jeeves — self-hosted AI chat
+
+usage:
+  jeeves                              launch interactive TUI
+  jeeves tui [-r URL] [-k KEY] [--db PATH]
+  jeeves auth                         save remote URL + API key to ~/.config/jeeves/config.toml
+  jeeves server [--host HOST] [--port PORT]
+  jeeves --help
+
+env:
+  JEEVES_REMOTE_URL  default remote URL for the TUI
+  JEEVES_API_KEY     API key for /api endpoints (server) and remote TUI requests
+  JEEVES_DB_PATH     local sqlite path for TUI in local mode
+  OPENROUTER_API_KEY required for local-mode chat
+`
 
 func main() {
-	config.LoadDotEnv(".env")
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-
-	db, err := sqlite.Open(config.Getenv("JEEVES_DB_PATH", "jeeves.sqlite"), schema)
-	if err != nil {
-		log.Fatal(err)
+	args := os.Args[1:]
+	if len(args) == 0 {
+		runTUI(nil)
+		return
 	}
-	defer db.Close()
-
-	sessions := &auth.Store{
-		DB:           db,
-		CookieName:   "jeeves_session",
-		CookieSecure: config.GetenvBool("COOKIE_SECURE", false),
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Print(usage)
+	case "server":
+		runServer(args[1:])
+	case "tui":
+		runTUI(args[1:])
+	case "auth":
+		runAuth(args[1:])
+	default:
+		fmt.Print(usage)
 	}
-	if err := sessions.EnsureSchema(); err != nil {
-		log.Fatal(err)
-	}
-	sessions.PruneExpired()
+}
 
-	prompt, err := loadSystemPrompt()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	tmpl := template.Must(template.New("jeeves").Funcs(template.FuncMap{
-		"formatTime": formatTime,
-	}).ParseFS(appFS, "templates/*.html"))
-
-	password := config.Getenv("JEEVES_PASSWORD", "changeme")
-	if password == "changeme" {
-		logger.Warn("JEEVES_PASSWORD not set, using default 'changeme'")
-	}
-	apiKey := strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY"))
-	if apiKey == "" {
-		logger.Warn("OPENROUTER_API_KEY not set; sending messages will fail")
-	}
-	models, selectedDefault := configuredModels()
-
-	app := &App{
-		DB:           db,
-		Log:          logger,
-		Templates:    tmpl,
-		Sessions:     sessions,
-		Password:     password,
-		CookieSecure: sessions.CookieSecure,
-		Models:       models,
-		DefaultModel: selectedDefault,
-		SystemPrompt: prompt,
-		OpenRouter: &openRouterClient{
-			APIKey:     apiKey,
-			BaseURL:    openRouterBaseURL,
-			HTTPClient: &http.Client{},
-			Tools:      configuredTools(os.Getenv("JEEVES_TOOLS")),
-		},
-	}
-
-	addr := config.Getenv("HOST", "127.0.0.1") + ":" + config.Getenv("PORT", "3000")
-	logger.Info("jeeves server running", "addr", addr)
-	if err := http.ListenAndServe(addr, app.routes()); err != nil {
-		log.Fatal(err)
+func runTUI(args []string) {
+	if err := tui.Run(tui.ParseArgs(args)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
 func configuredModels() ([]string, string) {
-	var models []string
-	seen := make(map[string]bool)
-	for _, value := range strings.Split(os.Getenv("JEEVES_MODELS"), ",") {
-		model := strings.TrimSpace(value)
-		if model != "" && !seen[model] {
-			models = append(models, model)
-			seen[model] = true
-		}
-	}
-
-	preferred := strings.TrimSpace(os.Getenv("JEEVES_MODEL"))
-	if len(models) == 0 {
-		if preferred == "" {
-			preferred = defaultModel
-		}
-		models = []string{preferred}
-	}
-	if preferred == "" || !seen[preferred] {
-		preferred = models[0]
-	}
-	return models, preferred
+	return ai.ConfiguredModels()
 }
 
 func loadSystemPrompt() (string, error) {
-	if prompt := strings.TrimSpace(os.Getenv("JEEVES_SYSTEM_PROMPT")); prompt != "" {
-		return prompt, nil
-	}
-	if path := strings.TrimSpace(os.Getenv("JEEVES_SYSTEM_PROMPT_FILE")); path != "" {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", fmt.Errorf("read JEEVES_SYSTEM_PROMPT_FILE: %w", err)
-		}
-		if prompt := strings.TrimSpace(string(data)); prompt != "" {
-			return prompt, nil
-		}
-	}
-	data, err := appFS.ReadFile("prompt.md")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(data)), nil
+	return ai.LoadSystemPrompt()
 }
 
 func formatTime(value string) string {

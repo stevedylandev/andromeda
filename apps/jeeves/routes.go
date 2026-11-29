@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 
+	"github.com/stevedylandev/andromeda/pkg/auth"
 	"github.com/stevedylandev/andromeda/pkg/darkmatter"
 	"github.com/stevedylandev/andromeda/pkg/web"
 )
@@ -15,6 +16,9 @@ func (a *App) routes() *http.ServeMux {
 	requireSession := func(next http.HandlerFunc) http.HandlerFunc {
 		return a.Sessions.RequireSession("/login", next)
 	}
+	requireAPIKey := func(next http.HandlerFunc) http.HandlerFunc {
+		return auth.RequireAPIKey(a.APIKey, next)
+	}
 
 	mux.HandleFunc("GET /login", a.loginGetHandler)
 	mux.HandleFunc("POST /login", a.loginPostHandler)
@@ -25,5 +29,12 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("POST /conversations/{short_id}/delete", requireSession(a.deleteConversationHandler))
 	mux.HandleFunc("POST /conversations/{short_id}/messages", requireSession(a.sendMessageHandler))
 	mux.HandleFunc("GET /conversations/{short_id}/messages/{message_id}/html", requireSession(a.messageHTMLHandler))
+
+	mux.HandleFunc("GET /api/models", requireAPIKey(a.apiModels))
+	mux.HandleFunc("GET /api/conversations", requireAPIKey(a.apiListConversations))
+	mux.HandleFunc("POST /api/conversations", requireAPIKey(a.apiCreateConversation))
+	mux.HandleFunc("GET /api/conversations/{short_id}/messages", requireAPIKey(a.apiListMessages))
+	mux.HandleFunc("DELETE /api/conversations/{short_id}", requireAPIKey(a.apiDeleteConversation))
+	mux.HandleFunc("POST /api/conversations/{short_id}/messages", requireAPIKey(a.apiSendMessage))
 	return mux
 }
