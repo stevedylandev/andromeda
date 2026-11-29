@@ -55,7 +55,9 @@ POST   /api/conversations/{short_id}/messages {"content": "...", "model": "..."}
 ```
 
 The send endpoint streams the same SSE events as the web UI (`content`,
-`reasoning`, `error`, `done`).
+`reasoning`, `error`, `done`). Conversation lists only include conversations
+that already have messages; a freshly created one stays reachable by its
+short ID until then.
 
 ## Configuration
 

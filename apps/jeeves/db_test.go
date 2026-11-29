@@ -88,6 +88,35 @@ func TestConversationTitle(t *testing.T) {
 	}
 }
 
+func TestListConversationsHidesEmptyConversations(t *testing.T) {
+	db := testDB(t)
+	conversation, err := createConversation(db, "test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A freshly created conversation stays out of the list.
+	conversations, err := listConversations(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conversations) != 0 {
+		t.Fatalf("empty conversation listed: %#v", conversations)
+	}
+
+	// The first user message makes it visible.
+	if _, err := createMessage(db, conversation.ID, "user", "Hello", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	conversations, err = listConversations(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conversations) != 1 || conversations[0].ShortID != conversation.ShortID {
+		t.Fatalf("list = %#v", conversations)
+	}
+}
+
 func TestRenameConversation(t *testing.T) {
 	db := testDB(t)
 	conversation, err := createConversation(db, "test/model")

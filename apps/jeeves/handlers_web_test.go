@@ -89,6 +89,9 @@ func TestAuthenticatedWebPages(t *testing.T) {
 	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `id="composer"`) || !strings.Contains(string(body), "Jeeves is standing by") {
 		t.Fatalf("chat status = %d, body = %s", response.StatusCode, body)
 	}
+	if !strings.Contains(string(body), "No conversations yet") {
+		t.Fatalf("empty conversation should be hidden from the sidebar: %s", body)
+	}
 
 	form = url.Values{"title": {"  Tea   arrangements "}}
 	request, _ = http.NewRequest(http.MethodPost, server.URL+location+"/rename", strings.NewReader(form.Encode()))

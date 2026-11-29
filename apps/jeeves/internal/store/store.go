@@ -91,8 +91,13 @@ func scanConversation(row interface{ Scan(...any) error }) (*Conversation, error
 }
 
 func ListConversations(db *sql.DB) ([]Conversation, error) {
-	rows, err := db.Query(`SELECT id, short_id, title, model, created_at, updated_at
-		FROM conversations ORDER BY updated_at DESC, id DESC`)
+	// Only list conversations that already have messages: freshly created
+	// ones stay hidden until their first message, since the UIs already
+	// offer a dedicated "new conversation" button.
+	rows, err := db.Query(`SELECT c.id, c.short_id, c.title, c.model, c.created_at, c.updated_at
+		FROM conversations c
+		WHERE EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = c.id)
+		ORDER BY c.updated_at DESC, c.id DESC`)
 	if err != nil {
 		return nil, err
 	}

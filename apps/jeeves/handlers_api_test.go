@@ -88,8 +88,8 @@ func TestAPIConversationLifecycle(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &conversations); err != nil {
 		t.Fatal(err)
 	}
-	if len(conversations) != 1 || conversations[0].ShortID != conversation.ShortID {
-		t.Fatalf("list = %#v", conversations)
+	if len(conversations) != 0 {
+		t.Fatalf("empty conversation should be hidden from the list: %#v", conversations)
 	}
 
 	rec = apiRequest(t, app, http.MethodGet, "/api/conversations/"+conversation.ShortID+"/messages", key, nil)
@@ -184,6 +184,14 @@ func TestAPISendMessageStreamsSSE(t *testing.T) {
 	}
 	if loaded.Title != "Good evening" {
 		t.Fatalf("title = %q", loaded.Title)
+	}
+
+	conversations, err := listConversations(app.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conversations) != 1 || conversations[0].ShortID != conversation.ShortID {
+		t.Fatalf("list after first message = %#v", conversations)
 	}
 
 	rec = apiRequest(t, app, http.MethodPost, "/api/conversations/"+conversation.ShortID+"/messages", key,
