@@ -102,6 +102,38 @@ func TestAPIConversationLifecycle(t *testing.T) {
 		t.Fatalf("invalid model status = %d", rec.Code)
 	}
 
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/"+conversation.ShortID, key,
+		map[string]string{"title": "  Tea   arrangements "})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename = %d %s", rec.Code, rec.Body.String())
+	}
+	var renamed Conversation
+	if err := json.Unmarshal(rec.Body.Bytes(), &renamed); err != nil {
+		t.Fatal(err)
+	}
+	if renamed.ShortID != conversation.ShortID || renamed.Title != "Tea arrangements" {
+		t.Fatalf("renamed = %#v", renamed)
+	}
+	loaded, err := getConversation(app.DB, conversation.ShortID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Title != "Tea arrangements" {
+		t.Fatalf("persisted title = %q", loaded.Title)
+	}
+
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/"+conversation.ShortID, key,
+		map[string]string{"title": "   "})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank rename status = %d", rec.Code)
+	}
+
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/missing000", key,
+		map[string]string{"title": "Title"})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing rename status = %d", rec.Code)
+	}
+
 	rec = apiRequest(t, app, http.MethodDelete, "/api/conversations/"+conversation.ShortID, key, nil)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d", rec.Code)

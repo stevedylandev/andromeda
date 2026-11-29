@@ -33,8 +33,8 @@ go run . tui -r https://chat.example.com -k $JEEVES_API_KEY
 ```
 
 TUI keys: `enter` open, `c` new conversation, `d` delete (with confirm),
-`i`/`enter` write, `ctrl+s` send, `esc` back / abort a streaming reply,
-`m` cycle model, `r` toggle reasoning, `y` copy last reply, `o` open in
+`R` rename, `i`/`enter` write, `ctrl+s` send, `esc` back / abort a streaming
+reply, `m` cycle model, `r` toggle reasoning, `y` copy last reply, `o` open in
 browser (remote), `Y` copy link (remote), `?` help, `q` quit. Attachments
 are web-only for now; the TUI sends text messages.
 
@@ -49,6 +49,7 @@ GET    /api/models
 GET    /api/conversations
 POST   /api/conversations                    {"model": "..."} (optional)
 GET    /api/conversations/{short_id}/messages
+PATCH  /api/conversations/{short_id}          {"title": "..."}
 DELETE /api/conversations/{short_id}
 POST   /api/conversations/{short_id}/messages {"content": "...", "model": "..."}
 ```

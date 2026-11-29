@@ -136,6 +136,34 @@ func UpdateConversationModel(db *sql.DB, id int64, model string) error {
 	return err
 }
 
+// RenameConversation sets the title of the conversation with the given short
+// ID. The title is normalized the same way auto-generated titles are. It
+// returns (nil, nil) when no conversation matches and an error when the
+// normalized title would be empty.
+func RenameConversation(db *sql.DB, shortID, title string) (*Conversation, error) {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" || !utf8.ValidString(title) {
+		return nil, errors.New("enter a title")
+	}
+	runes := []rune(title)
+	if len(runes) > 60 {
+		title = string(runes[:57]) + "..."
+	}
+	result, err := db.Exec(`UPDATE conversations SET title = ? WHERE short_id = ?`, title, shortID)
+	if err != nil {
+		return nil, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, nil
+	}
+	return scanConversation(db.QueryRow(`SELECT id, short_id, title, model, created_at, updated_at
+		FROM conversations WHERE short_id = ?`, shortID))
+}
+
 func DeleteConversation(db *sql.DB, shortID string) (bool, error) {
 	result, err := db.Exec(`DELETE FROM conversations WHERE short_id = ?`, shortID)
 	if err != nil {

@@ -143,6 +143,18 @@ body.login-body {
   padding-bottom: 0.75rem;
 }
 
+.rename-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.rename-form input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
 .messages {
   display: flex;
   flex-direction: column;

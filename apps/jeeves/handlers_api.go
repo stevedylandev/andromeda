@@ -84,6 +84,32 @@ func (a *App) apiDeleteConversation(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type renameConversationRequest struct {
+	Title string `json:"title"`
+}
+
+func (a *App) apiRenameConversation(w http.ResponseWriter, r *http.Request) {
+	var body renameConversationRequest
+	if !web.DecodeJSON(w, r, &body) {
+		return
+	}
+	title := strings.TrimSpace(body.Title)
+	if title == "" {
+		web.WriteError(w, http.StatusBadRequest, "Enter a title")
+		return
+	}
+	conversation, err := renameConversation(a.DB, r.PathValue("short_id"), title)
+	if err != nil {
+		a.internalError(w, "rename conversation", err)
+		return
+	}
+	if conversation == nil {
+		http.NotFound(w, r)
+		return
+	}
+	web.WriteJSON(w, http.StatusOK, conversation)
+}
+
 func (a *App) apiModels(w http.ResponseWriter, r *http.Request) {
 	models := a.Models
 	if models == nil {

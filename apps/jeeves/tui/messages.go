@@ -27,6 +27,11 @@ type conversationDeletedMsg struct {
 	Err     error
 }
 
+type conversationRenamedMsg struct {
+	Conversation *Conversation
+	Err          error
+}
+
 type messagesLoadedMsg struct {
 	ShortID  string
 	Messages []Message

@@ -14,6 +14,7 @@ const (
 	stateList sessionState = iota
 	stateChat
 	stateCompose
+	stateRename
 )
 
 type Model struct {
@@ -24,12 +25,14 @@ type Model struct {
 	list    listModel
 	chat    chatModel
 	compose composeModel
+	rename  renameModel
 
 	models       []string
 	defaultModel string
 
 	current       *Conversation
 	selectedModel string
+	renameFrom    sessionState
 
 	streaming    bool
 	streamingID  string
@@ -59,6 +62,7 @@ func newModel(backend Backend) Model {
 		list:     newListModel(nil),
 		chat:     newChatModel(),
 		compose:  newComposeModel(),
+		rename:   newRenameModel(),
 		help:     help.New(),
 		keys:     defaultKeys(),
 		loading:  true,

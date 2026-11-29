@@ -87,3 +87,47 @@ func TestConversationTitle(t *testing.T) {
 		t.Fatalf("truncated title = %q", string(got))
 	}
 }
+
+func TestRenameConversation(t *testing.T) {
+	db := testDB(t)
+	conversation, err := createConversation(db, "test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	renamed, err := renameConversation(db, conversation.ShortID, "  Quarterly\n plans  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed == nil || renamed.Title != "Quarterly plans" {
+		t.Fatalf("renamed = %#v", renamed)
+	}
+
+	loaded, err := getConversation(db, conversation.ShortID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Title != "Quarterly plans" {
+		t.Fatalf("persisted title = %q", loaded.Title)
+	}
+
+	renamed, err = renameConversation(db, conversation.ShortID, strings.Repeat("a", 80))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := []rune(renamed.Title); len(got) != 60 || !strings.HasSuffix(renamed.Title, "...") {
+		t.Fatalf("truncated rename = %q", renamed.Title)
+	}
+
+	missing, err := renameConversation(db, "missing000", "Title")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing != nil {
+		t.Fatalf("missing rename = %#v", missing)
+	}
+
+	if _, err := renameConversation(db, conversation.ShortID, "   "); err == nil {
+		t.Fatal("blank title accepted")
+	}
+}

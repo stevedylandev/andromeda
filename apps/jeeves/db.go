@@ -30,6 +30,10 @@ func updateConversationModel(db *sql.DB, id int64, model string) error {
 	return store.UpdateConversationModel(db, id, model)
 }
 
+func renameConversation(db *sql.DB, shortID, title string) (*Conversation, error) {
+	return store.RenameConversation(db, shortID, title)
+}
+
 func deleteConversation(db *sql.DB, shortID string) (bool, error) {
 	return store.DeleteConversation(db, shortID)
 }

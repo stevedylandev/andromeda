@@ -65,6 +65,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateList
 		return m, tea.Batch(loadConversationsCmd(m.backend), m.setStatus("deleted", true))
 
+	case conversationRenamedMsg:
+		if msg.Err != nil {
+			return m, m.setStatus("rename: "+msg.Err.Error(), false)
+		}
+		if msg.Conversation == nil {
+			return m, tea.Batch(loadConversationsCmd(m.backend), m.setStatus("conversation not found", false))
+		}
+		if m.current != nil && m.current.ShortID == msg.Conversation.ShortID {
+			updated := *msg.Conversation
+			m.current = &updated
+		}
+		return m, tea.Batch(loadConversationsCmd(m.backend), m.setStatus("renamed", true))
+
 	case messagesLoadedMsg:
 		if msg.Err != nil {
 			return m, m.setStatus("messages: "+msg.Err.Error(), false)
@@ -128,6 +141,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.chat, cmd = m.chat.Update(msg)
 	case stateCompose:
 		m.compose, cmd = m.compose.Update(msg)
+	case stateRename:
+		m.rename, cmd = m.rename.Update(msg)
 	}
 	return m, cmd
 }
@@ -169,6 +184,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleChatKey(msg)
 	case stateCompose:
 		return m.handleComposeKey(msg)
+	case stateRename:
+		return m.handleRenameKey(msg)
 	}
 	return m, nil
 }
@@ -192,6 +209,14 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.confirmDelete = true
 		}
 		return m, nil
+	case key.Matches(msg, m.keys.Rename):
+		c, ok := m.list.Selected()
+		if !ok {
+			return m, nil
+		}
+		m.state = stateRename
+		m.renameFrom = stateList
+		return m, m.rename.Start(c.ShortID, c.Title)
 	case key.Matches(msg, m.keys.Refresh):
 		m.loading = true
 		return m, loadConversationsCmd(m.backend)
@@ -244,6 +269,13 @@ func (m Model) handleChatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.ToggleReasoning):
 		m.chat.ToggleReasoning()
 		return m, nil
+	case key.Matches(msg, m.keys.Rename):
+		if m.current == nil {
+			return m, nil
+		}
+		m.state = stateRename
+		m.renameFrom = stateChat
+		return m, m.rename.Start(m.current.ShortID, m.current.Title)
 	case key.Matches(msg, m.keys.Copy):
 		content := m.chat.LastAssistantContent()
 		if content == "" {
@@ -300,6 +332,30 @@ func (m Model) handleComposeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	m.compose, cmd = m.compose.Update(msg)
+	return m, cmd
+}
+
+func (m Model) handleRenameKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.rename.Blur()
+		m.rename.Reset()
+		m.state = m.renameFrom
+		return m, nil
+	case "enter":
+		title := m.rename.Value()
+		if title == "" {
+			return m, m.setStatus("enter a title", false)
+		}
+		shortID := m.rename.ShortID()
+		m.rename.Blur()
+		m.rename.Reset()
+		m.state = m.renameFrom
+		return m, renameConversationCmd(m.backend, shortID, title)
+	}
+
+	var cmd tea.Cmd
+	m.rename, cmd = m.rename.Update(msg)
 	return m, cmd
 }
 

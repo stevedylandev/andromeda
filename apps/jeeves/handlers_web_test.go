@@ -89,4 +89,29 @@ func TestAuthenticatedWebPages(t *testing.T) {
 	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `id="composer"`) || !strings.Contains(string(body), "Jeeves is standing by") {
 		t.Fatalf("chat status = %d, body = %s", response.StatusCode, body)
 	}
+
+	form = url.Values{"title": {"  Tea   arrangements "}}
+	request, _ = http.NewRequest(http.MethodPost, server.URL+location+"/rename", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(cookie)
+	response, err = http.DefaultTransport.RoundTrip(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusSeeOther || !strings.HasPrefix(response.Header.Get("Location"), location+"?success=") {
+		t.Fatalf("rename status = %d, location = %q", response.StatusCode, response.Header.Get("Location"))
+	}
+
+	request, _ = http.NewRequest(http.MethodGet, server.URL+location, nil)
+	request.AddCookie(cookie)
+	response, err = http.DefaultTransport.RoundTrip(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), "Tea arrangements") {
+		t.Fatalf("renamed chat status = %d, body = %s", response.StatusCode, body)
+	}
 }

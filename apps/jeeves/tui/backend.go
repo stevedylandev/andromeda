@@ -33,6 +33,7 @@ type Backend interface {
 	ListConversations() ([]Conversation, error)
 	CreateConversation(model string) (*Conversation, error)
 	DeleteConversation(shortID string) (bool, error)
+	RenameConversation(shortID, title string) (*Conversation, error)
 	Messages(shortID string) ([]Message, error)
 	// SendMessage streams the assistant reply through emit and returns the
 	// conversation title once the stream completes.
@@ -63,6 +64,10 @@ func (b *LocalBackend) CreateConversation(model string) (*Conversation, error) {
 
 func (b *LocalBackend) DeleteConversation(shortID string) (bool, error) {
 	return store.DeleteConversation(b.DB, shortID)
+}
+
+func (b *LocalBackend) RenameConversation(shortID, title string) (*Conversation, error) {
+	return store.RenameConversation(b.DB, shortID, title)
 }
 
 func (b *LocalBackend) Messages(shortID string) ([]Message, error) {
@@ -222,6 +227,31 @@ func (r *RemoteBackend) DeleteConversation(shortID string) (bool, error) {
 		return false, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(b)))
 	}
 	return true, nil
+}
+
+func (r *RemoteBackend) RenameConversation(shortID, title string) (*Conversation, error) {
+	req, err := r.newRequest(context.Background(), http.MethodPatch, "/api/conversations/"+shortID,
+		map[string]string{"title": title})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := r.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		return nil, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(b)))
+	}
+	var out Conversation
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (r *RemoteBackend) Messages(shortID string) ([]Message, error) {

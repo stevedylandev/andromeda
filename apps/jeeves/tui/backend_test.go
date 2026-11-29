@@ -13,6 +13,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/stevedylandev/andromeda/apps/jeeves/internal/store"
+	"github.com/stevedylandev/andromeda/pkg/sqlite"
 )
 
 func writeTestConfig(t *testing.T, dir, remoteURL, apiKey string) {
@@ -99,6 +102,14 @@ func TestRemoteBackendAPIAndStream(t *testing.T) {
 		case r.Method == "POST" && r.URL.Path == "/api/conversations":
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(conversation)
+		case r.Method == "PATCH" && r.URL.Path == "/api/conversations/abc123":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["title"] != "Fresh title" {
+				t.Errorf("rename body = %#v, err = %v", body, err)
+			}
+			renamed := conversation
+			renamed.Title = "Fresh title"
+			_ = json.NewEncoder(w).Encode(renamed)
 		case r.Method == "GET" && r.URL.Path == "/api/conversations/abc123/messages":
 			_ = json.NewEncoder(w).Encode([]Message{{ID: 1, Role: "user", Content: "Hello"}})
 		case r.Method == "DELETE" && r.URL.Path == "/api/conversations/abc123":
@@ -132,6 +143,14 @@ func TestRemoteBackendAPIAndStream(t *testing.T) {
 	created, err := backend.CreateConversation("test/model")
 	if err != nil || created.ShortID != "abc123" {
 		t.Fatalf("created = %#v, %v", created, err)
+	}
+	renamed, err := backend.RenameConversation("abc123", "Fresh title")
+	if err != nil || renamed == nil || renamed.Title != "Fresh title" {
+		t.Fatalf("renamed = %#v, %v", renamed, err)
+	}
+	missing, err := backend.RenameConversation("missing", "Fresh title")
+	if err != nil || missing != nil {
+		t.Fatalf("missing rename = %#v, %v", missing, err)
 	}
 	messages, err := backend.Messages("abc123")
 	if err != nil || len(messages) != 1 || messages[0].Content != "Hello" {
@@ -235,6 +254,9 @@ func (stubBackend) CreateConversation(model string) (*Conversation, error) {
 	return &Conversation{ID: 2, ShortID: "new123", Title: "New conversation", Model: model}, nil
 }
 func (stubBackend) DeleteConversation(string) (bool, error) { return true, nil }
+func (stubBackend) RenameConversation(shortID, _ string) (*Conversation, error) {
+	return &Conversation{ID: 1, ShortID: shortID, Title: "Renamed", Model: "test/model"}, nil
+}
 func (stubBackend) Messages(string) ([]Message, error) {
 	return []Message{
 		{ID: 1, Role: "user", Content: "Hello Jeeves"},
@@ -356,5 +378,98 @@ func TestModelStreamingAndRender(t *testing.T) {
 			t.Fatal("timed out waiting for stream abort")
 		default:
 		}
+	}
+}
+
+func TestLocalBackendRenameConversation(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "local.sqlite"), store.Schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	backend := &LocalBackend{DB: db}
+
+	conversation, err := backend.CreateConversation("test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := backend.RenameConversation(conversation.ShortID, "  Fresh   title ")
+	if err != nil || renamed == nil || renamed.Title != "Fresh title" {
+		t.Fatalf("renamed = %#v, %v", renamed, err)
+	}
+	missing, err := backend.RenameConversation("missing000", "Fresh title")
+	if err != nil || missing != nil {
+		t.Fatalf("missing rename = %#v, %v", missing, err)
+	}
+}
+
+func TestRenameFlow(t *testing.T) {
+	m := newModel(stubBackend{})
+	var tm tea.Model = m
+
+	tm, _ = tm.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+	model := tm.(Model)
+	tm, _ = model.Update(conversationsLoadedMsg{Conversations: []Conversation{{ID: 1, ShortID: "abc123", Title: "Greeting", Model: "test/model"}}})
+	model = tm.(Model)
+	tm, _ = model.openSelected()
+	model = tm.(Model)
+	if model.state != stateChat {
+		t.Fatalf("open state = %v", model.state)
+	}
+
+	// R opens the rename modal prefilled with the current title.
+	tm, _ = model.handleChatKey(tea.KeyPressMsg{Code: 'R', Text: "R"})
+	model = tm.(Model)
+	if model.state != stateRename || model.rename.Value() != "Greeting" {
+		t.Fatalf("state = %v, title = %q", model.state, model.rename.Value())
+	}
+	if !strings.Contains(model.View().Content, "Rename conversation") {
+		t.Fatalf("rename modal missing from view: %q", model.View().Content)
+	}
+
+	// Typing stays inside the modal; esc cancels back to the chat.
+	tm, _ = model.handleRenameKey(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	model = tm.(Model)
+	if model.state != stateRename || model.rename.Value() != "Greetingx" {
+		t.Fatalf("typed state = %v, title = %q", model.state, model.rename.Value())
+	}
+	tm, _ = model.handleRenameKey(tea.KeyPressMsg{Code: tea.KeyEscape})
+	model = tm.(Model)
+	if model.state != stateChat || model.rename.Value() != "" {
+		t.Fatalf("cancel state = %v, title = %q", model.state, model.rename.Value())
+	}
+
+	// A blank title keeps the modal open with an error status.
+	tm, _ = model.handleChatKey(tea.KeyPressMsg{Code: 'R', Text: "R"})
+	model = tm.(Model)
+	model.rename.input.SetValue("   ")
+	tm, _ = model.handleRenameKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = tm.(Model)
+	if model.state != stateRename || model.statusOK {
+		t.Fatalf("blank state = %v, status = %q", model.state, model.status)
+	}
+
+	// Enter submits the rename command and the header picks up the new title.
+	model.rename.input.SetValue("Fresh title")
+	tm, cmd := model.handleRenameKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = tm.(Model)
+	if model.state != stateChat {
+		t.Fatalf("submit state = %v", model.state)
+	}
+	if cmd == nil {
+		t.Fatal("expected rename command")
+	}
+	msg, ok := cmd().(conversationRenamedMsg)
+	if !ok {
+		t.Fatalf("expected conversationRenamedMsg, got %T", cmd())
+	}
+
+	tm, _ = model.Update(msg)
+	model = tm.(Model)
+	if model.current == nil || model.current.Title != "Renamed" {
+		t.Fatalf("current = %#v", model.current)
+	}
+	if !strings.Contains(model.View().Content, "Renamed") {
+		t.Fatalf("renamed title missing from view: %q", model.View().Content)
 	}
 }

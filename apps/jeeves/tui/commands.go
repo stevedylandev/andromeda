@@ -35,6 +35,13 @@ func deleteConversationCmd(b Backend, shortID string) tea.Cmd {
 	}
 }
 
+func renameConversationCmd(b Backend, shortID, title string) tea.Cmd {
+	return func() tea.Msg {
+		conversation, err := b.RenameConversation(shortID, title)
+		return conversationRenamedMsg{Conversation: conversation, Err: err}
+	}
+}
+
 func loadMessagesCmd(b Backend, shortID string) tea.Cmd {
 	return func() tea.Msg {
 		messages, err := b.Messages(shortID)

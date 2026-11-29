@@ -58,6 +58,10 @@ func (m Model) View() tea.View {
 		overlays = append(overlays, centerLayer(m.width, m.height,
 			modalStyle.Render(fmt.Sprintf("Delete %q?\n\ny / n", name)), 2))
 	}
+	if m.state == stateRename {
+		overlays = append(overlays, centerLayer(m.width, m.height,
+			modalStyle.Render("Rename conversation\n\n"+m.rename.View()), 2))
+	}
 	if m.status != "" {
 		st := statusOKStyle
 		if !m.statusOK {
@@ -128,6 +132,8 @@ func (m Model) renderFooter() string {
 		hints = m.help.ShortHelpView(m.keys.ChatHelp())
 	case stateCompose:
 		hints = m.help.ShortHelpView(m.keys.ComposeHelp())
+	case stateRename:
+		hints = m.help.ShortHelpView(m.keys.RenameHelp())
 	default:
 		hints = m.help.ShortHelpView(m.keys.ListHelp())
 	}

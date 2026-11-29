@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/stevedylandev/andromeda/pkg/auth"
 	"github.com/stevedylandev/andromeda/pkg/web"
@@ -131,6 +132,25 @@ func (a *App) deleteConversationHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	web.RedirectWithSuccess(w, r, "/", "Conversation deleted")
+}
+
+func (a *App) renameConversationHandler(w http.ResponseWriter, r *http.Request) {
+	shortID := r.PathValue("short_id")
+	title := strings.TrimSpace(r.FormValue("title"))
+	if title == "" {
+		web.RedirectWithError(w, r, "/conversations/"+shortID, "Enter a title")
+		return
+	}
+	conversation, err := renameConversation(a.DB, shortID, title)
+	if err != nil {
+		a.internalError(w, "rename conversation", err)
+		return
+	}
+	if conversation == nil {
+		http.NotFound(w, r)
+		return
+	}
+	web.RedirectWithSuccess(w, r, "/conversations/"+shortID, "Conversation renamed")
 }
 
 func (a *App) messageHTMLHandler(w http.ResponseWriter, r *http.Request) {
