@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stevedylandev/andromeda/pkg/auth"
+	"github.com/stevedylandev/andromeda/pkg/sqlite"
 )
 
 const Schema = `
@@ -18,7 +19,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     title      TEXT NOT NULL,
     model      TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    public     BOOLEAN NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
 
@@ -50,6 +52,7 @@ type Conversation struct {
 	Model     string `json:"model"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+	Public    bool   `json:"public"`
 }
 
 type Message struct {
@@ -71,6 +74,35 @@ type Attachment struct {
 	Data      []byte `json:"-"`
 }
 
+// conversationColumns is the canonical column list for conversation scans;
+// the public flag always comes last.
+const conversationColumns = "id, short_id, title, model, created_at, updated_at, public"
+
+// Open opens the jeeves SQLite database at path, applying the schema and any
+// pending migrations for databases created by older versions.
+func Open(path string) (*sql.DB, error) {
+	db, err := sqlite.Open(path, Schema)
+	if err != nil {
+		return nil, err
+	}
+	if err := Migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// Migrate upgrades databases created before conversations could be made
+// public. Each step is an additive ALTER TABLE; a "duplicate column" error
+// means that step is already applied.
+func Migrate(db *sql.DB) error {
+	_, err := db.Exec(`ALTER TABLE conversations ADD COLUMN public BOOLEAN NOT NULL DEFAULT 0`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
+	return nil
+}
+
 func scanConversation(row interface{ Scan(...any) error }) (*Conversation, error) {
 	var conversation Conversation
 	err := row.Scan(
@@ -80,6 +112,7 @@ func scanConversation(row interface{ Scan(...any) error }) (*Conversation, error
 		&conversation.Model,
 		&conversation.CreatedAt,
 		&conversation.UpdatedAt,
+		&conversation.Public,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -94,7 +127,7 @@ func ListConversations(db *sql.DB) ([]Conversation, error) {
 	// Only list conversations that already have messages: freshly created
 	// ones stay hidden until their first message, since the UIs already
 	// offer a dedicated "new conversation" button.
-	rows, err := db.Query(`SELECT c.id, c.short_id, c.title, c.model, c.created_at, c.updated_at
+	rows, err := db.Query(`SELECT c.id, c.short_id, c.title, c.model, c.created_at, c.updated_at, c.public
 		FROM conversations c
 		WHERE EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = c.id)
 		ORDER BY c.updated_at DESC, c.id DESC`)
@@ -115,7 +148,7 @@ func ListConversations(db *sql.DB) ([]Conversation, error) {
 }
 
 func GetConversation(db *sql.DB, shortID string) (*Conversation, error) {
-	return scanConversation(db.QueryRow(`SELECT id, short_id, title, model, created_at, updated_at
+	return scanConversation(db.QueryRow(`SELECT `+conversationColumns+`
 		FROM conversations WHERE short_id = ?`, shortID))
 }
 
@@ -132,7 +165,7 @@ func CreateConversation(db *sql.DB, model string) (*Conversation, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanConversation(db.QueryRow(`SELECT id, short_id, title, model, created_at, updated_at
+	return scanConversation(db.QueryRow(`SELECT `+conversationColumns+`
 		FROM conversations WHERE id = ?`, id))
 }
 
@@ -165,7 +198,7 @@ func RenameConversation(db *sql.DB, shortID, title string) (*Conversation, error
 	if count == 0 {
 		return nil, nil
 	}
-	return scanConversation(db.QueryRow(`SELECT id, short_id, title, model, created_at, updated_at
+	return scanConversation(db.QueryRow(`SELECT `+conversationColumns+`
 		FROM conversations WHERE short_id = ?`, shortID))
 }
 
@@ -176,6 +209,21 @@ func DeleteConversation(db *sql.DB, shortID string) (bool, error) {
 	}
 	count, err := result.RowsAffected()
 	return count > 0, err
+}
+
+// SetConversationPublic marks the conversation with the given short ID as
+// public or private. Private is the default. It returns (nil, nil) when no
+// conversation matches.
+func SetConversationPublic(db *sql.DB, shortID string, public bool) (*Conversation, error) {
+	conversation, err := GetConversation(db, shortID)
+	if err != nil || conversation == nil {
+		return conversation, err
+	}
+	if _, err := db.Exec(`UPDATE conversations SET public = ? WHERE short_id = ?`, public, shortID); err != nil {
+		return nil, err
+	}
+	conversation.Public = public
+	return conversation, nil
 }
 
 func scanMessage(row interface{ Scan(...any) error }) (*Message, error) {

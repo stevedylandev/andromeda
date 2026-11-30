@@ -7,11 +7,17 @@
         <p class="eyebrow">Conversation</p>
         <h1 id="conversation-heading">{{ .Conversation.Title }}</h1>
       </div>
-      <div class="chat-header-actions">
+      <div class="chat-header-actions" role="toolbar" aria-label="Conversation actions">
+        <form method="post" action="/conversations/{{ .Conversation.ShortID }}/share" class="inline-form">
+          <button type="submit" class="link-button share-toggle">{{ if .Conversation.Public }}Stop sharing{{ else }}Share{{ end }}</button>
+        </form>
+        {{ if .Conversation.Public }}
+          <button type="button" class="link-button" id="copy-share-link" data-share-path="/j/{{ .Conversation.ShortID }}">Copy link</button>
+        {{ end }}
         <details class="rename">
           <summary class="link-button">Rename</summary>
         </details>
-        <form method="post" action="/conversations/{{ .Conversation.ShortID }}/delete" onsubmit="return confirm('Delete this conversation?')">
+        <form method="post" action="/conversations/{{ .Conversation.ShortID }}/delete" class="inline-form" onsubmit="return confirm('Delete this conversation?')">
           <button type="submit" class="link-button danger">Delete</button>
         </form>
       </div>

@@ -144,6 +144,60 @@ func TestAPIConversationLifecycle(t *testing.T) {
 	}
 }
 
+func TestAPISetConversationPublic(t *testing.T) {
+	app, key := testAPIApp(t, "")
+	conversation, err := createConversation(app.DB, "test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := apiRequest(t, app, http.MethodPatch, "/api/conversations/"+conversation.ShortID, key,
+		map[string]any{"public": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("share = %d %s", rec.Code, rec.Body.String())
+	}
+	var shared Conversation
+	if err := json.Unmarshal(rec.Body.Bytes(), &shared); err != nil {
+		t.Fatal(err)
+	}
+	if !shared.Public {
+		t.Fatalf("shared = %#v", shared)
+	}
+	loaded, err := getConversation(app.DB, conversation.ShortID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.Public {
+		t.Fatal("public flag not persisted")
+	}
+
+	// The flag can be combined with a rename in one request.
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/"+conversation.ShortID, key,
+		map[string]any{"title": "Fresh title", "public": false})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename + unshare = %d %s", rec.Code, rec.Body.String())
+	}
+	var updated Conversation
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Title != "Fresh title" || updated.Public {
+		t.Fatalf("updated = %#v", updated)
+	}
+
+	// A request with nothing to update is rejected.
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/"+conversation.ShortID, key, map[string]any{})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch status = %d", rec.Code)
+	}
+
+	rec = apiRequest(t, app, http.MethodPatch, "/api/conversations/missing000", key,
+		map[string]any{"public": true})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing share status = %d", rec.Code)
+	}
+}
+
 func TestAPISendMessageStreamsSSE(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

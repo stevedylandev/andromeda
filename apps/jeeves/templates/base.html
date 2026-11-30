@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/assets/darkmatter.css" />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
-  <body class="{{ if .Authenticated }}app-body{{ else }}login-body{{ end }}">
+  <body class="{{ if or .Authenticated (eq .Page "public-chat-page") }}app-body{{ else }}login-body{{ end }}">
     <div class="site-shell">
       <header class="header app-header">
         <a href="/" class="logo">Jeeves</a>
@@ -33,6 +33,8 @@
         {{ template "index-page" . }}
       {{ else if eq .Page "chat-page" }}
         {{ template "chat-page" . }}
+      {{ else if eq .Page "public-chat-page" }}
+        {{ template "public-chat-page" . }}
       {{ end }}
     </div>
     {{ if eq .Page "chat-page" }}<script src="/static/app.js" defer></script>{{ end }}

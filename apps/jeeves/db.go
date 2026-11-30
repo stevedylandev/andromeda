@@ -8,6 +8,10 @@ import (
 
 const schema = store.Schema
 
+func openDatabase(path string) (*sql.DB, error) {
+	return store.Open(path)
+}
+
 type (
 	Conversation = store.Conversation
 	Message      = store.Message
@@ -32,6 +36,10 @@ func updateConversationModel(db *sql.DB, id int64, model string) error {
 
 func renameConversation(db *sql.DB, shortID, title string) (*Conversation, error) {
 	return store.RenameConversation(db, shortID, title)
+}
+
+func setConversationPublic(db *sql.DB, shortID string, public bool) (*Conversation, error) {
+	return store.SetConversationPublic(db, shortID, public)
 }
 
 func deleteConversation(db *sql.DB, shortID string) (bool, error) {

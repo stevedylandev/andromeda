@@ -103,13 +103,22 @@ func TestRemoteBackendAPIAndStream(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(conversation)
 		case r.Method == "PATCH" && r.URL.Path == "/api/conversations/abc123":
-			var body map[string]string
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["title"] != "Fresh title" {
-				t.Errorf("rename body = %#v, err = %v", body, err)
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("patch body = %#v, err = %v", body, err)
 			}
-			renamed := conversation
-			renamed.Title = "Fresh title"
-			_ = json.NewEncoder(w).Encode(renamed)
+			switch {
+			case body["title"] == "Fresh title":
+				renamed := conversation
+				renamed.Title = "Fresh title"
+				_ = json.NewEncoder(w).Encode(renamed)
+			case body["public"] == true:
+				shared := conversation
+				shared.Public = true
+				_ = json.NewEncoder(w).Encode(shared)
+			default:
+				t.Errorf("unexpected patch body = %#v", body)
+			}
 		case r.Method == "GET" && r.URL.Path == "/api/conversations/abc123/messages":
 			_ = json.NewEncoder(w).Encode([]Message{{ID: 1, Role: "user", Content: "Hello"}})
 		case r.Method == "DELETE" && r.URL.Path == "/api/conversations/abc123":
@@ -151,6 +160,14 @@ func TestRemoteBackendAPIAndStream(t *testing.T) {
 	missing, err := backend.RenameConversation("missing", "Fresh title")
 	if err != nil || missing != nil {
 		t.Fatalf("missing rename = %#v, %v", missing, err)
+	}
+	shared, err := backend.SetConversationPublic("abc123", true)
+	if err != nil || shared == nil || !shared.Public {
+		t.Fatalf("shared = %#v, %v", shared, err)
+	}
+	missingShare, err := backend.SetConversationPublic("missing", true)
+	if err != nil || missingShare != nil {
+		t.Fatalf("missing share = %#v, %v", missingShare, err)
 	}
 	messages, err := backend.Messages("abc123")
 	if err != nil || len(messages) != 1 || messages[0].Content != "Hello" {
@@ -256,6 +273,9 @@ func (stubBackend) CreateConversation(model string) (*Conversation, error) {
 func (stubBackend) DeleteConversation(string) (bool, error) { return true, nil }
 func (stubBackend) RenameConversation(shortID, _ string) (*Conversation, error) {
 	return &Conversation{ID: 1, ShortID: shortID, Title: "Renamed", Model: "test/model"}, nil
+}
+func (stubBackend) SetConversationPublic(shortID string, public bool) (*Conversation, error) {
+	return &Conversation{ID: 1, ShortID: shortID, Title: "Greeting", Model: "test/model", Public: public}, nil
 }
 func (stubBackend) Messages(string) ([]Message, error) {
 	return []Message{
@@ -400,6 +420,85 @@ func TestLocalBackendRenameConversation(t *testing.T) {
 	missing, err := backend.RenameConversation("missing000", "Fresh title")
 	if err != nil || missing != nil {
 		t.Fatalf("missing rename = %#v, %v", missing, err)
+	}
+}
+
+func TestLocalBackendSetConversationPublic(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "local.sqlite"), store.Schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	backend := &LocalBackend{DB: db}
+
+	conversation, err := backend.CreateConversation("test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conversation.Public {
+		t.Fatal("new conversations should default to private")
+	}
+	shared, err := backend.SetConversationPublic(conversation.ShortID, true)
+	if err != nil || shared == nil || !shared.Public {
+		t.Fatalf("shared = %#v, %v", shared, err)
+	}
+	loaded, err := backend.ListConversations()
+	if err != nil || len(loaded) != 0 {
+		t.Fatalf("empty conversation listed: %#v, %v", loaded, err)
+	}
+	private, err := backend.SetConversationPublic(conversation.ShortID, false)
+	if err != nil || private == nil || private.Public {
+		t.Fatalf("private = %#v, %v", private, err)
+	}
+	missing, err := backend.SetConversationPublic("missing000", true)
+	if err != nil || missing != nil {
+		t.Fatalf("missing share = %#v, %v", missing, err)
+	}
+}
+
+func TestShareFlow(t *testing.T) {
+	m := newModel(stubBackend{})
+	var tm tea.Model = m
+
+	tm, _ = tm.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+	model := tm.(Model)
+	tm, _ = model.Update(conversationsLoadedMsg{Conversations: []Conversation{{ID: 1, ShortID: "abc123", Title: "Greeting", Model: "test/model"}}})
+	model = tm.(Model)
+
+	// p in the list view toggles the selected conversation public.
+	tm, cmd := model.handleListKey(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	model = tm.(Model)
+	if cmd == nil {
+		t.Fatal("expected share command")
+	}
+	msg, ok := cmd().(conversationPublicMsg)
+	if !ok {
+		t.Fatalf("expected conversationPublicMsg, got %T", cmd())
+	}
+	if msg.Conversation == nil || !msg.Conversation.Public {
+		t.Fatalf("shared = %#v", msg.Conversation)
+	}
+
+	tm, _ = model.Update(msg)
+	model = tm.(Model)
+	if model.status != "public" {
+		t.Fatalf("status = %q", model.status)
+	}
+
+	// p in the chat view toggles the current conversation private again.
+	tm, _ = model.openSelected()
+	model = tm.(Model)
+	model.current = &Conversation{ShortID: "abc123", Title: "Greeting", Model: "test/model", Public: true}
+	tm, cmd = model.handleChatKey(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	model = tm.(Model)
+	msg, ok = cmd().(conversationPublicMsg)
+	if !ok || msg.Conversation == nil || msg.Conversation.Public {
+		t.Fatalf("private msg = %#v", msg.Conversation)
+	}
+	tm, _ = model.Update(msg)
+	model = tm.(Model)
+	if model.status != "private" || model.current.Public {
+		t.Fatalf("status = %q, current = %#v", model.status, model.current)
 	}
 }
 

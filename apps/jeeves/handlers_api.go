@@ -84,28 +84,48 @@ func (a *App) apiDeleteConversation(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type renameConversationRequest struct {
-	Title string `json:"title"`
+type updateConversationRequest struct {
+	Title  string `json:"title"`
+	Public *bool  `json:"public"`
 }
 
-func (a *App) apiRenameConversation(w http.ResponseWriter, r *http.Request) {
-	var body renameConversationRequest
+func (a *App) apiUpdateConversation(w http.ResponseWriter, r *http.Request) {
+	var body updateConversationRequest
 	if !web.DecodeJSON(w, r, &body) {
 		return
 	}
+	shortID := r.PathValue("short_id")
 	title := strings.TrimSpace(body.Title)
-	if title == "" {
+	if title == "" && body.Public == nil {
 		web.WriteError(w, http.StatusBadRequest, "Enter a title")
 		return
 	}
-	conversation, err := renameConversation(a.DB, r.PathValue("short_id"), title)
+	conversation, err := getConversation(a.DB, shortID)
 	if err != nil {
-		a.internalError(w, "rename conversation", err)
+		a.internalError(w, "load conversation", err)
 		return
 	}
 	if conversation == nil {
 		http.NotFound(w, r)
 		return
+	}
+	if title != "" {
+		conversation, err = renameConversation(a.DB, shortID, title)
+		if err != nil {
+			a.internalError(w, "rename conversation", err)
+			return
+		}
+		if conversation == nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	if body.Public != nil && conversation.Public != *body.Public {
+		conversation, err = setConversationPublic(a.DB, shortID, *body.Public)
+		if err != nil {
+			a.internalError(w, "share conversation", err)
+			return
+		}
 	}
 	web.WriteJSON(w, http.StatusOK, conversation)
 }

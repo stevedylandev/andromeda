@@ -28,14 +28,19 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("GET /conversations/{short_id}", requireSession(a.chatHandler))
 	mux.HandleFunc("POST /conversations/{short_id}/delete", requireSession(a.deleteConversationHandler))
 	mux.HandleFunc("POST /conversations/{short_id}/rename", requireSession(a.renameConversationHandler))
+	mux.HandleFunc("POST /conversations/{short_id}/share", requireSession(a.shareConversationHandler))
 	mux.HandleFunc("POST /conversations/{short_id}/messages", requireSession(a.sendMessageHandler))
 	mux.HandleFunc("GET /conversations/{short_id}/messages/{message_id}/html", requireSession(a.messageHTMLHandler))
+
+	// Public short link: /j/{short_id} serves a read-only view of a shared
+	// conversation without a session.
+	mux.HandleFunc("GET /j/{short_id}", a.publicChatHandler)
 
 	mux.HandleFunc("GET /api/models", requireAPIKey(a.apiModels))
 	mux.HandleFunc("GET /api/conversations", requireAPIKey(a.apiListConversations))
 	mux.HandleFunc("POST /api/conversations", requireAPIKey(a.apiCreateConversation))
 	mux.HandleFunc("GET /api/conversations/{short_id}/messages", requireAPIKey(a.apiListMessages))
-	mux.HandleFunc("PATCH /api/conversations/{short_id}", requireAPIKey(a.apiRenameConversation))
+	mux.HandleFunc("PATCH /api/conversations/{short_id}", requireAPIKey(a.apiUpdateConversation))
 	mux.HandleFunc("DELETE /api/conversations/{short_id}", requireAPIKey(a.apiDeleteConversation))
 	mux.HandleFunc("POST /api/conversations/{short_id}/messages", requireAPIKey(a.apiSendMessage))
 	return mux

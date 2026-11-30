@@ -78,6 +78,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(loadConversationsCmd(m.backend), m.setStatus("renamed", true))
 
+	case conversationPublicMsg:
+		if msg.Err != nil {
+			return m, m.setStatus("share: "+msg.Err.Error(), false)
+		}
+		if msg.Conversation == nil {
+			return m, m.setStatus("conversation not found", false)
+		}
+		if m.current != nil && m.current.ShortID == msg.Conversation.ShortID {
+			updated := *msg.Conversation
+			m.current = &updated
+		}
+		cmds := []tea.Cmd{loadConversationsCmd(m.backend)}
+		if msg.Conversation.Public && m.isRemote {
+			cmds = append(cmds, sharedtui.CopyToClipboardCmd(
+				shareURL(m.backend.RemoteURL(), msg.Conversation.ShortID), "shared — link copied"))
+		} else if msg.Conversation.Public {
+			cmds = append(cmds, m.setStatus("public", true))
+		} else {
+			cmds = append(cmds, m.setStatus("private", true))
+		}
+		return m, tea.Batch(cmds...)
+
 	case messagesLoadedMsg:
 		if msg.Err != nil {
 			return m, m.setStatus("messages: "+msg.Err.Error(), false)
@@ -217,6 +239,12 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.state = stateRename
 		m.renameFrom = stateList
 		return m, m.rename.Start(c.ShortID, c.Title)
+	case key.Matches(msg, m.keys.Share):
+		c, ok := m.list.Selected()
+		if !ok {
+			return m, nil
+		}
+		return m, setConversationPublicCmd(m.backend, c.ShortID, !c.Public)
 	case key.Matches(msg, m.keys.Refresh):
 		m.loading = true
 		return m, loadConversationsCmd(m.backend)
@@ -225,6 +253,9 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.setStatus("local mode: no link", false)
 		}
 		if c, ok := m.list.Selected(); ok {
+			if c.Public {
+				return m, sharedtui.CopyToClipboardCmd(shareURL(m.backend.RemoteURL(), c.ShortID), "copied share link")
+			}
 			return m, sharedtui.CopyToClipboardCmd(conversationURL(m.backend.RemoteURL(), c.ShortID), "copied link")
 		}
 		return m, nil
@@ -276,6 +307,11 @@ func (m Model) handleChatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.state = stateRename
 		m.renameFrom = stateChat
 		return m, m.rename.Start(m.current.ShortID, m.current.Title)
+	case key.Matches(msg, m.keys.Share):
+		if m.current == nil {
+			return m, nil
+		}
+		return m, setConversationPublicCmd(m.backend, m.current.ShortID, !m.current.Public)
 	case key.Matches(msg, m.keys.Copy):
 		content := m.chat.LastAssistantContent()
 		if content == "" {
@@ -287,6 +323,9 @@ func (m Model) handleChatKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.setStatus("local mode: no link", false)
 		}
 		if m.current != nil {
+			if m.current.Public {
+				return m, sharedtui.CopyToClipboardCmd(shareURL(m.backend.RemoteURL(), m.current.ShortID), "copied share link")
+			}
 			return m, sharedtui.CopyToClipboardCmd(conversationURL(m.backend.RemoteURL(), m.current.ShortID), "copied link")
 		}
 		return m, nil

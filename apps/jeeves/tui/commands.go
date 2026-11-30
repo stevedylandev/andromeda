@@ -42,6 +42,13 @@ func renameConversationCmd(b Backend, shortID, title string) tea.Cmd {
 	}
 }
 
+func setConversationPublicCmd(b Backend, shortID string, public bool) tea.Cmd {
+	return func() tea.Msg {
+		conversation, err := b.SetConversationPublic(shortID, public)
+		return conversationPublicMsg{Conversation: conversation, Err: err}
+	}
+}
+
 func loadMessagesCmd(b Backend, shortID string) tea.Cmd {
 	return func() tea.Msg {
 		messages, err := b.Messages(shortID)
@@ -91,4 +98,13 @@ func conversationURL(remoteBase, shortID string) string {
 		return ""
 	}
 	return strings.TrimRight(remoteBase, "/") + "/conversations/" + shortID
+}
+
+// shareURL builds the public short link for a shared conversation, served
+// without a session by the jeeves web UI.
+func shareURL(remoteBase, shortID string) string {
+	if remoteBase == "" {
+		return ""
+	}
+	return strings.TrimRight(remoteBase, "/") + "/j/" + shortID
 }

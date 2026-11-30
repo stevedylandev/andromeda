@@ -102,6 +102,9 @@ func (m Model) renderChatPane(w, h int) string {
 		if m.selectedModel != "" {
 			header += hintStyle.Render(" · " + m.selectedModel)
 		}
+		if m.current.Public {
+			header += hintStyle.Render(" · public")
+		}
 		if m.streaming && m.current.ShortID == m.streamingID {
 			header += hintStyle.Render(" · replying...")
 		}

@@ -254,5 +254,17 @@
     });
   }
 
+  const copyShareLink = document.getElementById("copy-share-link");
+  if (copyShareLink) {
+    copyShareLink.addEventListener("click", () => {
+      const url = new URL(copyShareLink.dataset.sharePath, window.location.origin).href;
+      navigator.clipboard.writeText(url).then(() => {
+        const label = copyShareLink.textContent;
+        copyShareLink.textContent = "Copied!";
+        setTimeout(() => { copyShareLink.textContent = label; }, 1500);
+      });
+    });
+  }
+
   scrollToLatest();
 })();

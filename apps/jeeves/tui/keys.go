@@ -13,6 +13,7 @@ type keyMap struct {
 	CycleModel      key.Binding
 	ToggleReasoning key.Binding
 	Rename          key.Binding
+	Share           key.Binding
 }
 
 func defaultKeys() keyMap {
@@ -24,15 +25,16 @@ func defaultKeys() keyMap {
 		CycleModel:      key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "model")),
 		ToggleReasoning: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reasoning")),
 		Rename:          key.NewBinding(key.WithKeys("R"), key.WithHelp("R", "rename")),
+		Share:           key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "share")),
 	}
 }
 
 func (k keyMap) ListHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Create, k.Rename, k.Delete, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Create, k.Rename, k.Share, k.Delete, k.Refresh, k.Help, k.Quit}
 }
 
 func (k keyMap) ChatHelp() []key.Binding {
-	return []key.Binding{k.Compose, k.CycleModel, k.ToggleReasoning, k.Rename, k.Copy, k.Back, k.Help}
+	return []key.Binding{k.Compose, k.CycleModel, k.ToggleReasoning, k.Rename, k.Share, k.Copy, k.Back, k.Help}
 }
 
 func (k keyMap) ComposeHelp() []key.Binding {
@@ -48,7 +50,7 @@ func (k keyMap) RenameHelp() []key.Binding {
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Open, k.Back, k.Create, k.Rename, k.Delete, k.Refresh},
+		{k.Open, k.Back, k.Create, k.Rename, k.Share, k.Delete, k.Refresh},
 		{k.Compose, k.Send, k.Cancel, k.CycleModel, k.ToggleReasoning},
 		{k.Copy, k.CopyLink, k.OpenBrowser, k.ScrollUp, k.ScrollDown},
 		{k.Help, k.Quit},

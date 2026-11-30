@@ -74,6 +74,12 @@ type chatPageData struct {
 	Error         string
 }
 
+type publicChatPageData struct {
+	pageData
+	Conversation Conversation
+	Messages     []messageView
+}
+
 type messageView struct {
 	Message
 	Rendered template.HTML

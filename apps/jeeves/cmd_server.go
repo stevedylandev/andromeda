@@ -11,7 +11,6 @@ import (
 
 	"github.com/stevedylandev/andromeda/pkg/auth"
 	"github.com/stevedylandev/andromeda/pkg/config"
-	"github.com/stevedylandev/andromeda/pkg/sqlite"
 )
 
 func runServer(args []string) {
@@ -37,7 +36,7 @@ func runServer(args []string) {
 		}
 	}
 
-	db, err := sqlite.Open(config.Getenv("JEEVES_DB_PATH", "jeeves.sqlite"), schema)
+	db, err := openDatabase(config.Getenv("JEEVES_DB_PATH", "jeeves.sqlite"))
 	if err != nil {
 		log.Fatal(err)
 	}

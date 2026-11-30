@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stevedylandev/andromeda/apps/jeeves/internal/store"
 	sharedsqlite "github.com/stevedylandev/andromeda/pkg/sqlite"
 )
 
@@ -158,5 +159,89 @@ func TestRenameConversation(t *testing.T) {
 
 	if _, err := renameConversation(db, conversation.ShortID, "   "); err == nil {
 		t.Fatal("blank title accepted")
+	}
+}
+
+func TestSetConversationPublic(t *testing.T) {
+	db := testDB(t)
+	conversation, err := createConversation(db, "test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conversation.Public {
+		t.Fatal("new conversations should default to private")
+	}
+
+	updated, err := setConversationPublic(db, conversation.ShortID, true)
+	if err != nil || updated == nil || !updated.Public {
+		t.Fatalf("public = %#v, %v", updated, err)
+	}
+	loaded, err := getConversation(db, conversation.ShortID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.Public {
+		t.Fatal("public flag not persisted")
+	}
+
+	// Re-applying the same value still finds the conversation.
+	updated, err = setConversationPublic(db, conversation.ShortID, true)
+	if err != nil || updated == nil || !updated.Public {
+		t.Fatalf("re-public = %#v, %v", updated, err)
+	}
+
+	private, err := setConversationPublic(db, conversation.ShortID, false)
+	if err != nil || private == nil || private.Public {
+		t.Fatalf("private = %#v, %v", private, err)
+	}
+	loaded, err = getConversation(db, conversation.ShortID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Public {
+		t.Fatal("private flag not persisted")
+	}
+
+	missing, err := setConversationPublic(db, "missing000", true)
+	if err != nil || missing != nil {
+		t.Fatalf("missing share = %#v, %v", missing, err)
+	}
+}
+
+func TestMigrateAddsPublicColumn(t *testing.T) {
+	// A database created before conversations could be shared.
+	const legacySchema = `
+CREATE TABLE IF NOT EXISTS conversations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    short_id   TEXT NOT NULL UNIQUE,
+    title      TEXT NOT NULL,
+    model      TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`
+	db, err := sharedsqlite.Open(filepath.Join(t.TempDir(), "legacy.sqlite"), legacySchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if err := store.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	// The migration is idempotent.
+	if err := store.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+
+	conversation, err := createConversation(db, "test/model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conversation.Public {
+		t.Fatal("migrated conversations should default to private")
+	}
+	updated, err := setConversationPublic(db, conversation.ShortID, true)
+	if err != nil || updated == nil || !updated.Public {
+		t.Fatalf("shared = %#v, %v", updated, err)
 	}
 }

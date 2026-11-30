@@ -18,7 +18,12 @@ func (c conversationItem) Title() string {
 	return title
 }
 
-func (c conversationItem) Description() string { return c.conversation.Model }
+func (c conversationItem) Description() string {
+	if c.conversation.Public {
+		return c.conversation.Model + " · public"
+	}
+	return c.conversation.Model
+}
 
 func (c conversationItem) FilterValue() string {
 	return c.conversation.Title + " " + c.conversation.ShortID

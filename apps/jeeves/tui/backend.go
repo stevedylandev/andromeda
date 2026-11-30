@@ -16,7 +16,6 @@ import (
 	"github.com/stevedylandev/andromeda/apps/jeeves/internal/ai"
 	"github.com/stevedylandev/andromeda/apps/jeeves/internal/store"
 	"github.com/stevedylandev/andromeda/pkg/config"
-	"github.com/stevedylandev/andromeda/pkg/sqlite"
 )
 
 type Conversation = store.Conversation
@@ -34,6 +33,7 @@ type Backend interface {
 	CreateConversation(model string) (*Conversation, error)
 	DeleteConversation(shortID string) (bool, error)
 	RenameConversation(shortID, title string) (*Conversation, error)
+	SetConversationPublic(shortID string, public bool) (*Conversation, error)
 	Messages(shortID string) ([]Message, error)
 	// SendMessage streams the assistant reply through emit and returns the
 	// conversation title once the stream completes.
@@ -68,6 +68,10 @@ func (b *LocalBackend) DeleteConversation(shortID string) (bool, error) {
 
 func (b *LocalBackend) RenameConversation(shortID, title string) (*Conversation, error) {
 	return store.RenameConversation(b.DB, shortID, title)
+}
+
+func (b *LocalBackend) SetConversationPublic(shortID string, public bool) (*Conversation, error) {
+	return store.SetConversationPublic(b.DB, shortID, public)
 }
 
 func (b *LocalBackend) Messages(shortID string) ([]Message, error) {
@@ -229,9 +233,10 @@ func (r *RemoteBackend) DeleteConversation(shortID string) (bool, error) {
 	return true, nil
 }
 
-func (r *RemoteBackend) RenameConversation(shortID, title string) (*Conversation, error) {
-	req, err := r.newRequest(context.Background(), http.MethodPatch, "/api/conversations/"+shortID,
-		map[string]string{"title": title})
+// patchConversation sends a PATCH /api/conversations/{short_id} request and
+// decodes the updated conversation.
+func (r *RemoteBackend) patchConversation(shortID string, body any) (*Conversation, error) {
+	req, err := r.newRequest(context.Background(), http.MethodPatch, "/api/conversations/"+shortID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +257,14 @@ func (r *RemoteBackend) RenameConversation(shortID, title string) (*Conversation
 		return nil, err
 	}
 	return &out, nil
+}
+
+func (r *RemoteBackend) RenameConversation(shortID, title string) (*Conversation, error) {
+	return r.patchConversation(shortID, map[string]string{"title": title})
+}
+
+func (r *RemoteBackend) SetConversationPublic(shortID string, public bool) (*Conversation, error) {
+	return r.patchConversation(shortID, map[string]any{"public": public})
 }
 
 func (r *RemoteBackend) Messages(shortID string) ([]Message, error) {
@@ -410,7 +423,7 @@ func ResolveBackend(opts Options) (Backend, error) {
 	}
 
 	config.LoadDotEnv(".env")
-	db, err := sqlite.Open(dbPath, store.Schema)
+	db, err := store.Open(dbPath)
 	if err != nil {
 		return nil, err
 	}

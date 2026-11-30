@@ -33,10 +33,12 @@ go run . tui -r https://chat.example.com -k $JEEVES_API_KEY
 ```
 
 TUI keys: `enter` open, `c` new conversation, `d` delete (with confirm),
-`R` rename, `i`/`enter` write, `ctrl+s` send, `esc` back / abort a streaming
-reply, `m` cycle model, `r` toggle reasoning, `y` copy last reply, `o` open in
-browser (remote), `Y` copy link (remote), `?` help, `q` quit. Attachments
-are web-only for now; the TUI sends text messages.
+`R` rename, `p` share (toggle public/private; copies the share link when
+making a conversation public in remote mode), `i`/`enter` write, `ctrl+s` send,
+`esc` back / abort a streaming reply, `m` cycle model, `r` toggle reasoning,
+`y` copy last reply, `o` open in browser (remote), `Y` copy link (remote;
+copies the public `/j/` link when the conversation is shared), `?` help,
+`q` quit. Attachments are web-only for now; the TUI sends text messages.
 
 ## HTTP API
 
@@ -49,7 +51,7 @@ GET    /api/models
 GET    /api/conversations
 POST   /api/conversations                    {"model": "..."} (optional)
 GET    /api/conversations/{short_id}/messages
-PATCH  /api/conversations/{short_id}          {"title": "..."}
+PATCH  /api/conversations/{short_id}          {"title": "...", "public": true|false}
 DELETE /api/conversations/{short_id}
 POST   /api/conversations/{short_id}/messages {"content": "...", "model": "..."}
 ```
@@ -58,6 +60,15 @@ The send endpoint streams the same SSE events as the web UI (`content`,
 `reasoning`, `error`, `done`). Conversation lists only include conversations
 that already have messages; a freshly created one stays reachable by its
 short ID until then.
+
+## Sharing
+
+Any conversation can be toggled between private (the default) and public.
+Public conversations get a short, session-free link at `/j/{short_id}` that
+renders the conversation read-only — no composer, no controls. Use the
+Share button in the web chat header (Copy link grabs the `/j/` URL) or the
+`p` key in the TUI; `Y` copies the share link for public conversations. The
+public link keeps working until the conversation is made private again.
 
 ## Configuration
 

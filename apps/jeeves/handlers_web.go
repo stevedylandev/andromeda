@@ -153,6 +153,65 @@ func (a *App) renameConversationHandler(w http.ResponseWriter, r *http.Request) 
 	web.RedirectWithSuccess(w, r, "/conversations/"+shortID, "Conversation renamed")
 }
 
+// shareConversationHandler toggles a conversation between public and private.
+// Public conversations are readable by anyone at /j/{short_id}.
+func (a *App) shareConversationHandler(w http.ResponseWriter, r *http.Request) {
+	shortID := r.PathValue("short_id")
+	conversation, err := getConversation(a.DB, shortID)
+	if err != nil {
+		a.internalError(w, "load conversation", err)
+		return
+	}
+	if conversation == nil {
+		http.NotFound(w, r)
+		return
+	}
+	updated, err := setConversationPublic(a.DB, shortID, !conversation.Public)
+	if err != nil {
+		a.internalError(w, "share conversation", err)
+		return
+	}
+	if updated.Public {
+		web.RedirectWithSuccess(w, r, "/conversations/"+shortID, "Conversation is now public at /j/"+shortID)
+		return
+	}
+	web.RedirectWithSuccess(w, r, "/conversations/"+shortID, "Conversation is now private")
+}
+
+// publicChatHandler renders the read-only public view of a conversation at
+// /j/{short_id}. Private and missing conversations look identical (404) so
+// the short links do not leak which IDs exist.
+func (a *App) publicChatHandler(w http.ResponseWriter, r *http.Request) {
+	conversation, err := getConversation(a.DB, r.PathValue("short_id"))
+	if err != nil {
+		a.internalError(w, "load conversation", err)
+		return
+	}
+	if conversation == nil || !conversation.Public {
+		http.NotFound(w, r)
+		return
+	}
+	messages, err := listMessages(a.DB, conversation.ID, false)
+	if err != nil {
+		a.internalError(w, "list messages", err)
+		return
+	}
+	views := make([]messageView, 0, len(messages))
+	for _, message := range messages {
+		view, err := makeMessageView(message)
+		if err != nil {
+			a.internalError(w, "render markdown", err)
+			return
+		}
+		views = append(views, view)
+	}
+	web.Render(a.Templates, w, "base", publicChatPageData{
+		pageData:     pageData{Page: "public-chat-page", Title: conversation.Title},
+		Conversation: *conversation,
+		Messages:     views,
+	}, a.Log)
+}
+
 func (a *App) messageHTMLHandler(w http.ResponseWriter, r *http.Request) {
 	conversation, err := getConversation(a.DB, r.PathValue("short_id"))
 	if err != nil {
