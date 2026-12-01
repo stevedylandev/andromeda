@@ -109,6 +109,12 @@ type adminBookRow struct {
 	Status   string
 }
 
+type adminSectionView struct {
+	Status string
+	Label  string
+	Books  []adminBookRow
+}
+
 type adminQuoteRow struct {
 	ID          int64
 	BookID      int64
@@ -123,6 +129,7 @@ type bookWithQuotesPageData struct {
 	Success string
 	Error   string
 	Book    adminBookRow
+	Labels  CategoryLabels
 	Quotes  []adminQuoteRow
 }
 
@@ -137,7 +144,8 @@ type adminQuotesPageData struct {
 type adminPageData struct {
 	Success         string
 	Error           string
-	Books           []adminBookRow
+	TotalBooks      int
+	Sections        []adminSectionView
 	Labels          CategoryLabels
 	LibraryQuery    string
 	LibraryResults  []adminBookRow

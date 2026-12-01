@@ -42,6 +42,15 @@
       <form method="POST" action="/admin/books/{{.Book.ID}}/edit" class="labels-form">
         <input type="hidden" name="from" value="/admin/books/{{.Book.ID}}" />
         <label>
+          <span>Category</span>
+          <select name="status">
+            <option value="reading"{{if eq .Book.Status "reading"}} selected{{end}}>{{.Labels.Reading}}</option>
+            <option value="read"{{if eq .Book.Status "read"}} selected{{end}}>{{.Labels.Read}}</option>
+            <option value="shelf"{{if eq .Book.Status "shelf"}} selected{{end}}>{{.Labels.Shelf}}</option>
+            <option value="wishlist"{{if eq .Book.Status "wishlist"}} selected{{end}}>{{.Labels.Wishlist}}</option>
+          </select>
+        </label>
+        <label>
           <span>Title</span>
           <input type="text" name="title" value="{{.Book.Title}}" required />
         </label>
@@ -62,6 +71,9 @@
           <textarea name="notes" rows="2">{{.Book.Notes}}</textarea>
         </label>
         <button type="submit">Save book</button>
+      </form>
+      <form method="POST" action="/admin/books/{{.Book.ID}}/delete" class="inline">
+        <button type="submit" class="danger">Delete book</button>
       </form>
     </section>
 

@@ -14,9 +14,10 @@ var sectionDefs = []struct {
 	Slug   string
 	Status string
 }{
-	{"reading", "reading"},
-	{"read", "read"},
-	{"want", "want"},
+	{"reading", statusReading},
+	{"read", statusRead},
+	{"shelf", statusShelf},
+	{"wishlist", statusWishlist},
 }
 
 func bookToView(b Book) bookView {
@@ -169,11 +170,18 @@ func (a *App) logoutHandler(w http.ResponseWriter, r *http.Request) {
 func (a *App) adminHandler(w http.ResponseWriter, r *http.Request) {
 	all, _ := listBooks(a.DB, "")
 	labels, _ := getCategoryLabels(a.DB)
-	rows := make([]adminBookRow, 0, len(all))
-	for _, b := range all {
-		rows = append(rows, bookToRow(b))
-	}
 
+	// Group the library by category, in section order.
+	sections := make([]adminSectionView, 0, len(sectionDefs))
+	for _, s := range sectionDefs {
+		sec := adminSectionView{Status: s.Status, Label: labelFor(labels, s.Status)}
+		for _, b := range all {
+			if b.Status == s.Status {
+				sec.Books = append(sec.Books, bookToRow(b))
+			}
+		}
+		sections = append(sections, sec)
+	}
 	libraryQuery := r.URL.Query().Get("q")
 	searched := strings.TrimSpace(libraryQuery) != ""
 	var results []adminBookRow
@@ -188,7 +196,8 @@ func (a *App) adminHandler(w http.ResponseWriter, r *http.Request) {
 	web.Render(a.Templates, w, "admin.html", adminPageData{
 		Success:         r.URL.Query().Get("success"),
 		Error:           r.URL.Query().Get("error"),
-		Books:           rows,
+		TotalBooks:      len(all),
+		Sections:        sections,
 		Labels:          labels,
 		LibraryQuery:    libraryQuery,
 		LibraryResults:  results,
@@ -203,8 +212,9 @@ func (a *App) adminUpdateLabels(w http.ResponseWriter, r *http.Request) {
 	}
 	reading := strings.TrimSpace(r.FormValue("reading"))
 	read := strings.TrimSpace(r.FormValue("read"))
-	want := strings.TrimSpace(r.FormValue("want"))
-	if reading == "" || read == "" || want == "" {
+	shelf := strings.TrimSpace(r.FormValue("shelf"))
+	wishlist := strings.TrimSpace(r.FormValue("wishlist"))
+	if reading == "" || read == "" || shelf == "" || wishlist == "" {
 		web.RedirectWithError(w, r, "/admin", "Labels cannot be empty")
 		return
 	}
@@ -213,7 +223,8 @@ func (a *App) adminUpdateLabels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = setSetting(a.DB, "category_label.read", read)
-	_ = setSetting(a.DB, "category_label.want", want)
+	_ = setSetting(a.DB, "category_label.shelf", shelf)
+	_ = setSetting(a.DB, "category_label.wishlist", wishlist)
 	web.RedirectWithSuccess(w, r, "/admin", "Labels updated")
 }
 
@@ -256,44 +267,6 @@ func (a *App) adminAddBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.RedirectWithSuccess(w, r, "/admin", "Book added")
-}
-
-func (a *App) adminUpdateStatus(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		web.RedirectWithError(w, r, "/admin", "Bad id")
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		web.RedirectWithError(w, r, "/admin", "Bad request")
-		return
-	}
-	status := r.FormValue("status")
-	if !validStatus(status) {
-		web.RedirectWithError(w, r, "/admin", "Invalid status")
-		return
-	}
-	_ = updateBookStatus(a.DB, id, status)
-	web.RedirectWithSuccess(w, r, "/admin", "Status updated")
-}
-
-func (a *App) adminUpdateNotes(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		web.RedirectWithError(w, r, "/admin", "Bad id")
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		web.RedirectWithError(w, r, "/admin", "Bad request")
-		return
-	}
-	notes := strings.TrimSpace(r.FormValue("notes"))
-	var n *string
-	if notes != "" {
-		n = &notes
-	}
-	_ = updateBookNotes(a.DB, id, n)
-	web.RedirectWithSuccess(w, r, "/admin", "Notes saved")
 }
 
 func (a *App) adminDeleteBook(w http.ResponseWriter, r *http.Request) {
@@ -420,11 +393,18 @@ func (a *App) adminEditBookHandler(w http.ResponseWriter, r *http.Request) {
 	for _, q := range quotes {
 		rows = append(rows, quoteRow(q))
 	}
+	labels, err := getCategoryLabels(a.DB)
+	if err != nil {
+		a.Log.Error("get category labels", "err", err)
+		web.RedirectWithError(w, r, "/admin", "Failed to load labels")
+		return
+	}
 	web.Render(a.Templates, w, "admin_book.html", bookWithQuotesPageData{
 		BaseURL: a.BaseURL,
 		Success: r.URL.Query().Get("success"),
 		Error:   r.URL.Query().Get("error"),
 		Book:    bookToRow(*b),
+		Labels:  labels,
 		Quotes:  rows,
 	}, a.Log)
 }
@@ -446,7 +426,12 @@ func (a *App) adminUpdateBook(w http.ResponseWriter, r *http.Request) {
 		web.RedirectWithError(w, r, back, "Title and authors are required")
 		return
 	}
-	if err := updateBookDetails(a.DB, id, title, authors, r.FormValue("isbn"), r.FormValue("cover_url"), r.FormValue("notes")); err != nil {
+	status := r.FormValue("status")
+	if !validStatus(status) {
+		web.RedirectWithError(w, r, back, "Invalid status")
+		return
+	}
+	if err := updateBookDetails(a.DB, id, title, authors, r.FormValue("isbn"), r.FormValue("cover_url"), r.FormValue("notes"), status); err != nil {
 		a.Log.Error("update book details", "err", err)
 		web.RedirectWithError(w, r, back, "Failed to save book")
 		return

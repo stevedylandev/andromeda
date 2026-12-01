@@ -22,6 +22,9 @@ func main() {
 		log.Fatal(err)
 	}
 	db.Exec(`ALTER TABLE books ADD COLUMN ol_key TEXT`)
+	if err := migrateBookStatuses(db); err != nil {
+		log.Fatal(err)
+	}
 	defer db.Close()
 
 	sessions := &auth.Store{DB: db, CookieName: "session", CookieSecure: config.GetenvBool("COOKIE_SECURE", false)}

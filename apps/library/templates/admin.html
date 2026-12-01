@@ -36,8 +36,12 @@
           <input type="text" name="read" value="{{.Labels.Read}}" required />
         </label>
         <label>
-          <span>Want to Read</span>
-          <input type="text" name="want" value="{{.Labels.Want}}" required />
+          <span>On the Shelf</span>
+          <input type="text" name="shelf" value="{{.Labels.Shelf}}" required />
+        </label>
+        <label>
+          <span>Wishlist</span>
+          <input type="text" name="wishlist" value="{{.Labels.Wishlist}}" required />
         </label>
         <button type="submit">Save labels</button>
       </form>
@@ -68,35 +72,20 @@
         <p class="hint">No matches.</p>
         {{else}}
         <div class="books-list">
-          {{$labels := .Labels}}
           {{range .LibraryResults}}
-          <div class="book-card admin">
-            {{if .CoverURL}}
-            <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
-            {{else}}
-            <div class="book-cover placeholder"></div>
-            {{end}}
-            <div class="book-info">
-            <h3 class="book-title"><a href="/admin/books/{{.ID}}">{{.Title}}</a></h3>
-              <p class="book-authors">{{.Authors}}</p>
-              {{if .ISBN}}<p class="book-meta">ISBN: {{.ISBN}}</p>{{end}}
-              <form method="POST" action="/admin/books/{{.ID}}/status" class="inline">
-                <select name="status" onchange="this.form.submit()">
-                  <option value="read"{{if eq .Status "read"}} selected{{end}}>{{$labels.Read}}</option>
-                  <option value="reading"{{if eq .Status "reading"}} selected{{end}}>{{$labels.Reading}}</option>
-                  <option value="want"{{if eq .Status "want"}} selected{{end}}>{{$labels.Want}}</option>
-                </select>
-                <noscript><button type="submit">Save</button></noscript>
-              </form>
-              <form method="POST" action="/admin/books/{{.ID}}/notes" class="inline notes-form">
-                <textarea name="notes" rows="5" placeholder="notes">{{.Notes}}</textarea>
-                <button type="submit">Save notes</button>
-              </form>
-              <form method="POST" action="/admin/books/{{.ID}}/delete" class="inline">
-                <button type="submit" class="danger">Delete</button>
-              </form>
-            </div>
-          </div>
+          <a class="book-card-link" href="/admin/books/{{.ID}}">
+            <article class="book-card admin">
+              {{if .CoverURL}}
+              <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
+              {{else}}
+              <div class="book-cover placeholder"></div>
+              {{end}}
+              <div class="book-info">
+                <h3 class="book-title">{{.Title}}</h3>
+                <p class="book-authors">{{.Authors}}</p>
+              </div>
+            </article>
+          </a>
           {{end}}
         </div>
         {{end}}
@@ -112,39 +101,33 @@
     </div>
 
     <section class="admin-subs">
-      <h3>Library ({{len .Books}})</h3>
-      {{if not .Books}}
+      <h3>Library ({{.TotalBooks}})</h3>
+      <p class="hint">Click a book to edit its details, notes, or category.</p>
+      {{if not .TotalBooks}}
       <p class="hint">No books yet. Search above to add one.</p>
-      {{else}}
-      <div class="books-list">
-        {{$labels := .Labels}}
-        {{range .Books}}
-        <div class="book-card admin">
-          {{if .CoverURL}}
-          <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
-          {{else}}
-          <div class="book-cover placeholder"></div>
+      {{end}}
+      {{range .Sections}}
+      <div class="section">
+        <h4 class="section-label">{{.Label}} ({{len .Books}})</h4>
+        {{if not .Books}}
+        <p class="no-books">No books in {{.Label}}.</p>
+        {{else}}
+        <div class="books-list">
+          {{range .Books}}
+          <a class="book-card-link" href="/admin/books/{{.ID}}">
+            <article class="book-card admin">
+              {{if .CoverURL}}
+              <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
+              {{else}}
+              <div class="book-cover placeholder"></div>
+              {{end}}
+              <div class="book-info">
+                <h3 class="book-title">{{.Title}}</h3>
+                <p class="book-authors">{{.Authors}}</p>
+              </div>
+            </article>
+          </a>
           {{end}}
-          <div class="book-info">
-            <h3 class="book-title"><a href="/admin/books/{{.ID}}">{{.Title}}</a></h3>
-            <p class="book-authors">{{.Authors}}</p>
-            {{if .ISBN}}<p class="book-meta">ISBN: {{.ISBN}}</p>{{end}}
-            <form method="POST" action="/admin/books/{{.ID}}/status" class="inline">
-              <select name="status" onchange="this.form.submit()">
-                <option value="read"{{if eq .Status "read"}} selected{{end}}>{{$labels.Read}}</option>
-                <option value="reading"{{if eq .Status "reading"}} selected{{end}}>{{$labels.Reading}}</option>
-                <option value="want"{{if eq .Status "want"}} selected{{end}}>{{$labels.Want}}</option>
-              </select>
-              <noscript><button type="submit">Save</button></noscript>
-            </form>
-            <form method="POST" action="/admin/books/{{.ID}}/notes" class="inline notes-form">
-              <textarea name="notes" rows="5" placeholder="notes">{{.Notes}}</textarea>
-              <button type="submit">Save notes</button>
-            </form>
-            <form method="POST" action="/admin/books/{{.ID}}/delete" class="inline">
-              <button type="submit" class="danger">Delete</button>
-            </form>
-          </div>
         </div>
         {{end}}
       </div>
@@ -152,7 +135,8 @@
     </section>
 
     <div id="category-labels-data"
-         data-want="{{.Labels.Want}}"
+         data-shelf="{{.Labels.Shelf}}"
+         data-wishlist="{{.Labels.Wishlist}}"
          data-reading="{{.Labels.Reading}}"
          data-read="{{.Labels.Read}}"
          hidden></div>
@@ -162,7 +146,8 @@
       (function() {
         const el = document.getElementById('category-labels-data');
         window.__categoryLabels = {
-          want: el.dataset.want,
+          shelf: el.dataset.shelf,
+          wishlist: el.dataset.wishlist,
           reading: el.dataset.reading,
           read: el.dataset.read,
         };
@@ -248,8 +233,8 @@
 
         const select = document.createElement('select');
         select.name = 'status';
-        const labels = window.__categoryLabels || { want: 'Want to Read', reading: 'Reading', read: 'Read' };
-        ['want', 'reading', 'read'].forEach(function(s) {
+        const labels = window.__categoryLabels || { shelf: 'On the Shelf', wishlist: 'Wishlist', reading: 'Reading', read: 'Read' };
+        ['shelf', 'wishlist', 'reading', 'read'].forEach(function(s) {
           const o = document.createElement('option');
           o.value = s;
           o.textContent = labels[s];

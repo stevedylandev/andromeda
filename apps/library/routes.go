@@ -27,8 +27,6 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("GET /admin/search", requireSession(a.adminSearch))
 	mux.HandleFunc("POST /admin/categories/labels", requireSession(a.adminUpdateLabels))
 	mux.HandleFunc("POST /admin/add", requireSession(a.adminAddBook))
-	mux.HandleFunc("POST /admin/books/{id}/status", requireSession(a.adminUpdateStatus))
-	mux.HandleFunc("POST /admin/books/{id}/notes", requireSession(a.adminUpdateNotes))
 	mux.HandleFunc("POST /admin/books/{id}/delete", requireSession(a.adminDeleteBook))
 	mux.HandleFunc("GET /admin/books/{id}", requireSession(a.adminEditBookHandler))
 	mux.HandleFunc("POST /admin/books/{id}/edit", requireSession(a.adminUpdateBook))

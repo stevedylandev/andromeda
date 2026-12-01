@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS books (
     isbn          TEXT,
     cover_url     TEXT,
     notes         TEXT,
-    status        TEXT NOT NULL CHECK (status IN ('read','reading','want')),
+    status        TEXT NOT NULL CHECK (status IN ('read','reading','shelf','wishlist')),
     added_at      INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL
 );
@@ -65,14 +65,23 @@ type NewBook struct {
 	Status   string
 }
 
+// Book statuses (categories) stored in the books.status column.
+const (
+	statusReading  = "reading"
+	statusRead     = "read"
+	statusShelf    = "shelf"
+	statusWishlist = "wishlist"
+)
+
 type CategoryLabels struct {
-	Reading string
-	Read    string
-	Want    string
+	Reading  string
+	Read     string
+	Shelf    string
+	Wishlist string
 }
 
 func defaultLabels() CategoryLabels {
-	return CategoryLabels{Reading: "Reading", Read: "Read", Want: "Want to Read"}
+	return CategoryLabels{Reading: "Reading", Read: "Read", Shelf: "On the Shelf", Wishlist: "Wishlist"}
 }
 
 const selectCols = `id, google_id, ol_key, title, authors, isbn, cover_url, notes, status, added_at, updated_at`
@@ -167,21 +176,7 @@ func insertBook(db *sql.DB, b NewBook) (int64, error) {
 	return res.LastInsertId()
 }
 
-func updateBookStatus(db *sql.DB, id int64, status string) error {
-	_, err := db.Exec(`UPDATE books SET status = ?, updated_at = ? WHERE id = ?`, status, time.Now().UTC().Unix(), id)
-	return err
-}
-
-func updateBookNotes(db *sql.DB, id int64, notes *string) error {
-	var v any
-	if notes != nil && *notes != "" {
-		v = *notes
-	}
-	_, err := db.Exec(`UPDATE books SET notes = ?, updated_at = ? WHERE id = ?`, v, time.Now().UTC().Unix(), id)
-	return err
-}
-
-func updateBookDetails(db *sql.DB, id int64, title, authors, isbn, coverURL, notes string) error {
+func updateBookDetails(db *sql.DB, id int64, title, authors, isbn, coverURL, notes, status string) error {
 	optional := func(s string) any {
 		if strings.TrimSpace(s) == "" {
 			return nil
@@ -189,8 +184,8 @@ func updateBookDetails(db *sql.DB, id int64, title, authors, isbn, coverURL, not
 		return s
 	}
 	_, err := db.Exec(
-		`UPDATE books SET title = ?, authors = ?, isbn = ?, cover_url = ?, notes = ?, updated_at = ? WHERE id = ?`,
-		title, authors, optional(isbn), optional(coverURL), optional(notes), time.Now().UTC().Unix(), id,
+		`UPDATE books SET title = ?, authors = ?, isbn = ?, cover_url = ?, notes = ?, status = ?, updated_at = ? WHERE id = ?`,
+		title, authors, optional(isbn), optional(coverURL), optional(notes), status, time.Now().UTC().Unix(), id,
 	)
 	return err
 }
@@ -254,26 +249,96 @@ func getCategoryLabels(db *sql.DB) (CategoryLabels, error) {
 	if v, ok, err := getSetting(db, "category_label.read"); err == nil && ok {
 		labels.Read = v
 	}
-	if v, ok, err := getSetting(db, "category_label.want"); err == nil && ok {
-		labels.Want = v
+	if v, ok, err := getSetting(db, "category_label.shelf"); err == nil && ok {
+		labels.Shelf = v
+	}
+	if v, ok, err := getSetting(db, "category_label.wishlist"); err == nil && ok {
+		labels.Wishlist = v
 	}
 	return labels, nil
 }
 
 func labelFor(l CategoryLabels, status string) string {
 	switch status {
-	case "reading":
+	case statusReading:
 		return l.Reading
-	case "read":
+	case statusRead:
 		return l.Read
-	case "want":
-		return l.Want
+	case statusShelf:
+		return l.Shelf
+	case statusWishlist:
+		return l.Wishlist
 	}
 	return status
 }
 
 func validStatus(s string) bool {
-	return s == "read" || s == "reading" || s == "want"
+	return s == statusRead || s == statusReading || s == statusShelf || s == statusWishlist
+}
+
+// migrateBookStatuses upgrades databases created before the "wishlist"
+// category existed. Those tables carry a CHECK constraint limited to
+// ('read','reading','want') which cannot be altered in place, so the table
+// is rebuilt and the legacy 'want' status is remapped to 'shelf'. The old
+// category label setting moves to the new key so custom labels survive.
+func migrateBookStatuses(db *sql.DB) error {
+	var schemaSQL string
+	err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'books'`).Scan(&schemaSQL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(schemaSQL, "'want'") {
+		return nil // already on the four-category schema
+	}
+
+	// Foreign keys must be off for the rebuild: dropping the old books table
+	// would otherwise cascade-delete every quote referencing it.
+	if _, err := db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer db.Exec(`PRAGMA foreign_keys = ON`)
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmts := []string{
+		`DROP TABLE IF EXISTS books_migrated`,
+		`CREATE TABLE books_migrated (
+			id            INTEGER PRIMARY KEY AUTOINCREMENT,
+			google_id     TEXT UNIQUE,
+			ol_key        TEXT,
+			title         TEXT NOT NULL,
+			authors       TEXT NOT NULL,
+			isbn          TEXT,
+			cover_url     TEXT,
+			notes         TEXT,
+			status        TEXT NOT NULL CHECK (status IN ('read','reading','shelf','wishlist')),
+			added_at      INTEGER NOT NULL,
+			updated_at    INTEGER NOT NULL
+		)`,
+		`INSERT INTO books_migrated (id, google_id, ol_key, title, authors, isbn, cover_url, notes, status, added_at, updated_at)
+			SELECT id, google_id, ol_key, title, authors, isbn, cover_url, notes,
+				CASE WHEN status = 'want' THEN 'shelf' ELSE status END,
+				added_at, updated_at
+			FROM books`,
+		`DROP TABLE books`,
+		`ALTER TABLE books_migrated RENAME TO books`,
+		`CREATE INDEX IF NOT EXISTS idx_books_status_added ON books(status, added_at DESC)`,
+		`UPDATE settings SET key = 'category_label.shelf'
+			WHERE key = 'category_label.want'
+			AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'category_label.shelf')`,
+	}
+	for _, s := range stmts {
+		if _, err := tx.Exec(s); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 const quoteCols = `id, book_id, page, quote, public, added_at, updated_at`

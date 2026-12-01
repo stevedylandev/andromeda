@@ -21,7 +21,7 @@ func sp(s string) *string { return &s }
 func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 	db := openLibraryTestDB(t)
 	defer db.Close()
-	id, err := insertBook(db, NewBook{GoogleID: sp("gid"), Title: "Dune", Authors: "Frank Herbert", ISBN: sp("123"), CoverURL: sp("https://cover"), Notes: sp("note"), Status: "want"})
+	id, err := insertBook(db, NewBook{GoogleID: sp("gid"), Title: "Dune", Authors: "Frank Herbert", ISBN: sp("123"), CoverURL: sp("https://cover"), Notes: sp("note"), Status: statusWishlist})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,15 +29,11 @@ func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 	if err != nil || book == nil || book.Title != "Dune" || book.GoogleID == nil || *book.GoogleID != "gid" {
 		t.Fatalf("book %#v err %v", book, err)
 	}
-	if err := updateBookStatus(db, id, "reading"); err != nil {
-		t.Fatal(err)
-	}
-	note := "updated"
-	if err := updateBookNotes(db, id, &note); err != nil {
+	if err := updateBookDetails(db, id, "Dune", "Frank Herbert", "123", "https://cover", "updated", statusReading); err != nil {
 		t.Fatal(err)
 	}
 	book, _ = getBook(db, id)
-	if book.Status != "reading" || book.Notes == nil || *book.Notes != note {
+	if book.Status != statusReading || book.Notes == nil || *book.Notes != "updated" {
 		t.Fatalf("updated book %#v", book)
 	}
 	books, err := listBooks(db, "reading")
@@ -58,19 +54,113 @@ func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 	if _, ok, err := getSetting(db, "missing"); err != nil || ok {
 		t.Fatalf("missing setting ok=%v err=%v", ok, err)
 	}
-	if err := setSetting(db, "category_label.want", "Wishlist"); err != nil {
+	if err := setSetting(db, "category_label.shelf", "Book Pile"); err != nil {
 		t.Fatal(err)
 	}
 	labels, err := getCategoryLabels(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if labels.Want != "Wishlist" || labels.Read == "" || labels.Reading == "" {
+	if labels.Shelf != "Book Pile" || labels.Read == "" || labels.Reading == "" || labels.Wishlist == "" {
 		t.Fatalf("labels %#v", labels)
 	}
 
 	if !isISBNChars("123456789X") || isISBNChars("123ABC") {
 		t.Fatal("isbn char validation failed")
+	}
+}
+
+// legacyBooksSchema mirrors the pre-wishlist schema, whose CHECK constraint
+// only allowed ('read','reading','want').
+const legacyBooksSchema = `
+CREATE TABLE IF NOT EXISTS books (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_id     TEXT UNIQUE,
+    ol_key        TEXT,
+    title         TEXT NOT NULL,
+    authors       TEXT NOT NULL,
+    isbn          TEXT,
+    cover_url     TEXT,
+    notes         TEXT,
+    status        TEXT NOT NULL CHECK (status IN ('read','reading','want')),
+    added_at      INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_books_status_added ON books(status, added_at DESC);
+
+CREATE TABLE IF NOT EXISTS quotes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id    INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    page       TEXT,
+    quote      TEXT NOT NULL,
+    public     INTEGER NOT NULL DEFAULT 1,
+    added_at   INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+`
+
+func TestMigrateBookStatuses(t *testing.T) {
+	db, err := sharedsqlite.Open("file:library-migrate-test?mode=memory&cache=shared", legacyBooksSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	wantID, err := insertBook(db, NewBook{Title: "Dune", Authors: "Frank Herbert", Status: "want"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readID, err := insertBook(db, NewBook{Title: "Emma", Authors: "Jane Austen", Status: "read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	qid, err := insertQuote(db, NewQuote{BookID: wantID, Quote: "Fear is the mind-killer."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := setSetting(db, "category_label.want", "Book Pile"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrateBookStatuses(db); err != nil {
+		t.Fatal(err)
+	}
+	// Running it again on the migrated schema should be a no-op.
+	if err := migrateBookStatuses(db); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := getBook(db, wantID)
+	if err != nil || b == nil || b.Status != statusShelf {
+		t.Fatalf("want should be remapped to shelf: %#v err %v", b, err)
+	}
+	b, err = getBook(db, readID)
+	if err != nil || b == nil || b.Status != statusRead {
+		t.Fatalf("read should be preserved: %#v err %v", b, err)
+	}
+	q, err := getQuote(db, qid)
+	if err != nil || q == nil {
+		t.Fatalf("quote should survive the rebuild: %#v err %v", q, err)
+	}
+	// The new category must now be accepted (the rebuilt CHECK covers it).
+	if _, err := insertBook(db, NewBook{Title: "Wish Book", Authors: "Someone", Status: statusWishlist}); err != nil {
+		t.Fatalf("wishlist insert after migration: %v", err)
+	}
+	// A custom 'want' label should move to the 'shelf' key.
+	if _, ok, err := getSetting(db, "category_label.want"); err != nil || ok {
+		t.Fatalf("old label key should be gone: ok=%v err=%v", ok, err)
+	}
+	labels, err := getCategoryLabels(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if labels.Shelf != "Book Pile" {
+		t.Fatalf("custom want label should carry over to shelf: %#v", labels)
 	}
 }
 
