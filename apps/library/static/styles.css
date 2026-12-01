@@ -96,6 +96,19 @@
   padding: 2rem;
 }
 
+/* Covers grid */
+
+.books-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 72px);
+  gap: 1rem;
+}
+
+.book-grid-link {
+  display: block;
+}
+
 /* Book & quote pages */
 
 .book-card.detail {
@@ -327,6 +340,9 @@ button.danger:hover,
   .book-cover {
     width: 56px;
     height: 84px;
+  }
+  .books-grid {
+    grid-template-columns: repeat(4, 56px);
   }
   .book-title {
     font-size: 14px;

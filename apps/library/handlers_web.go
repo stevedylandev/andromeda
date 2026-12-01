@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,6 +102,19 @@ func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := indexPageData{BaseURL: a.BaseURL, NavMode: a.DisplayMode == DisplayModeNav}
+	data.GridView = r.URL.Query().Get("view") == "grid"
+	toggle := url.Values{}
+	if data.GridView {
+		toggle.Set("view", "shelf")
+	} else {
+		toggle.Set("view", "grid")
+	}
+	if data.NavMode {
+		if c := r.URL.Query().Get("category"); c != "" {
+			toggle.Set("category", c)
+		}
+	}
+	data.ViewToggleURL = "/?" + toggle.Encode()
 	if data.NavMode {
 		selected := sectionDefs[0].Slug
 		if q := r.URL.Query().Get("category"); q != "" {
@@ -112,7 +126,11 @@ func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, s := range sectionDefs {
-			data.NavCategories = append(data.NavCategories, navCategory{Slug: s.Slug, Label: labelFor(labels, s.Status), Active: s.Slug == selected})
+			href := "/?category=" + s.Slug
+			if data.GridView {
+				href += "&view=grid"
+			}
+			data.NavCategories = append(data.NavCategories, navCategory{Slug: s.Slug, Label: labelFor(labels, s.Status), Active: s.Slug == selected, HRef: href})
 		}
 		for _, s := range sectionDefs {
 			if s.Slug == selected {

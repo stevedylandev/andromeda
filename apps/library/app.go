@@ -69,6 +69,8 @@ type navCategory struct {
 	Slug   string
 	Label  string
 	Active bool
+	// HRef is the full link target, including the view query when grid is active.
+	HRef string
 }
 
 type indexPageData struct {
@@ -76,6 +78,9 @@ type indexPageData struct {
 	Sections      []sectionView
 	NavMode       bool
 	NavCategories []navCategory
+	GridView      bool
+	// ViewToggleURL links to the opposite view, preserving the category.
+	ViewToggleURL string
 }
 
 type loginPageData struct {
