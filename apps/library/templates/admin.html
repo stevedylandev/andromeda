@@ -59,6 +59,43 @@
     </section>
 
     <section class="admin-form">
+      <h3>Add Book Manually</h3>
+      <p class="hint">For books not on Open Library, enter the details yourself.</p>
+      <form method="POST" action="/admin/add" class="labels-form">
+        <label>
+          <span>Title</span>
+          <input type="text" name="title" required />
+        </label>
+        <label>
+          <span>Authors</span>
+          <input type="text" name="author_name" required />
+        </label>
+        <label>
+          <span>ISBN</span>
+          <input type="text" name="isbn" placeholder="optional" />
+        </label>
+        <label>
+          <span>Cover URL</span>
+          <input type="text" name="cover_url" placeholder="optional" />
+        </label>
+        <label>
+          <span>Notes</span>
+          <textarea name="notes" rows="2" placeholder="optional"></textarea>
+        </label>
+        <label>
+          <span>Category</span>
+          <select name="status">
+            <option value="shelf">{{.Labels.Shelf}}</option>
+            <option value="wishlist">{{.Labels.Wishlist}}</option>
+            <option value="reading">{{.Labels.Reading}}</option>
+            <option value="read">{{.Labels.Read}}</option>
+          </select>
+        </label>
+        <button type="submit">Add book</button>
+      </form>
+    </section>
+
+    <section class="admin-form">
       <h3>Search Library</h3>
       <form method="GET" action="/admin" class="search-row">
         <input type="text" name="q" placeholder="title, author, isbn" value="{{.LibraryQuery}}" />
@@ -104,7 +141,7 @@
       <h3>Library ({{.TotalBooks}})</h3>
       <p class="hint">Click a book to edit its details, notes, or category.</p>
       {{if not .TotalBooks}}
-      <p class="hint">No books yet. Search above to add one.</p>
+      <p class="hint">No books yet. Search or add manually above.</p>
       {{end}}
       {{range .Sections}}
       <div class="section">

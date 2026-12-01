@@ -269,7 +269,15 @@ func (a *App) adminAddBook(w http.ResponseWriter, r *http.Request) {
 		web.RedirectWithError(w, r, "/admin", "Invalid status")
 		return
 	}
-	b := NewBook{Title: r.FormValue("title"), Authors: r.FormValue("author_name"), Status: status}
+	b := NewBook{
+		Title:   strings.TrimSpace(r.FormValue("title")),
+		Authors: strings.TrimSpace(r.FormValue("author_name")),
+		Status:  status,
+	}
+	if b.Title == "" || b.Authors == "" {
+		web.RedirectWithError(w, r, "/admin", "Title and author are required")
+		return
+	}
 	if v := strings.TrimSpace(r.FormValue("key")); v != "" {
 		b.OLKey = &v
 	}
@@ -278,6 +286,9 @@ func (a *App) adminAddBook(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := strings.TrimSpace(r.FormValue("cover_url")); v != "" {
 		b.CoverURL = &v
+	}
+	if v := strings.TrimSpace(r.FormValue("notes")); v != "" {
+		b.Notes = &v
 	}
 	if _, err := insertBook(a.DB, b); err != nil {
 		a.Log.Error("insert book", "err", err)

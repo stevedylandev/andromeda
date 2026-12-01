@@ -101,12 +101,19 @@
 .books-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fill, 72px);
+  grid-template-columns: repeat(4, 1fr);
   gap: 1rem;
 }
 
 .book-grid-link {
   display: block;
+}
+
+.book-grid-link .book-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
 }
 
 /* Book & quote pages */
@@ -342,7 +349,7 @@ button.danger:hover,
     height: 84px;
   }
   .books-grid {
-    grid-template-columns: repeat(4, 56px);
+    gap: 0.5rem;
   }
   .book-title {
     font-size: 14px;
