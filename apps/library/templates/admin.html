@@ -153,28 +153,30 @@
       {{end}}
       {{range .Sections}}
       <div class="section">
-        <h4 class="section-label">{{.Label}} ({{len .Books}})</h4>
-        {{if not .Books}}
-        <p class="no-books">No books in {{.Label}}.</p>
-        {{else}}
-        <div class="books-list">
-          {{range .Books}}
-          <a class="book-card-link" href="/admin/books/{{.ID}}">
-            <article class="book-card admin">
-              {{if .CoverURL}}
-              <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
-              {{else}}
-              <div class="book-cover placeholder"></div>
-              {{end}}
-              <div class="book-info">
-                <h3 class="book-title">{{.Title}}</h3>
-                <p class="book-authors">{{.Authors}}</p>
-              </div>
-            </article>
-          </a>
+        <details class="category" open>
+          <summary class="section-label">{{.Label}} ({{len .Books}})</summary>
+          {{if not .Books}}
+          <p class="no-books">No books in {{.Label}}.</p>
+          {{else}}
+          <div class="books-list">
+            {{range .Books}}
+            <a class="book-card-link" href="/admin/books/{{.ID}}">
+              <article class="book-card admin">
+                {{if .CoverURL}}
+                <img class="book-cover" src="{{.CoverURL}}" alt="" loading="lazy" />
+                {{else}}
+                <div class="book-cover placeholder"></div>
+                {{end}}
+                <div class="book-info">
+                  <h3 class="book-title">{{.Title}}</h3>
+                  <p class="book-authors">{{.Authors}}</p>
+                </div>
+              </article>
+            </a>
+            {{end}}
+          </div>
           {{end}}
-        </div>
-        {{end}}
+        </details>
       </div>
       {{end}}
     </section>

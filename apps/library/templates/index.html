@@ -44,7 +44,8 @@
     {{range .Sections}}
     <div class="section">
       {{if not $.NavMode}}
-      <h2 class="section-label">{{.Label}}</h2>
+      <details class="category" open>
+        <summary class="section-label">{{.Label}} ({{len .Books}})</summary>
       {{end}}
       {{if not .Books}}
       <p class="no-books">No books in {{.Label}}.</p>
@@ -83,6 +84,9 @@
         {{end}}
       </div>
       {{end}}
+      {{end}}
+      {{if not $.NavMode}}
+      </details>
       {{end}}
     </div>
     {{end}}

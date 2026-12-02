@@ -27,6 +27,29 @@
   margin-bottom: 0.5rem;
 }
 
+/* Collapsible categories */
+
+details.category > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+details.category > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.category > summary::after {
+  content: "▸";
+  display: inline-block;
+  margin-left: 0.5rem;
+  transition: transform 0.15s ease;
+}
+
+details.category[open] > summary::after {
+  transform: rotate(90deg);
+}
+
 /* Books list */
 
 .books-list {
