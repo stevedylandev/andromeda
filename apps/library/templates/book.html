@@ -29,6 +29,12 @@
       <div class="book-info">
         <h2 class="book-title">{{.Book.Title}}</h2>
         <p class="book-authors">{{.Book.Authors}}</p>
+        {{if .Book.HasProgress}}
+        <div class="book-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Book.Progress}}" aria-label="Reading progress">
+          <div class="book-progress-fill" style="width: {{.Book.Progress}}%"></div>
+          <span class="book-progress-label">{{.Book.CurrentPage}} / {{.Book.TotalPages}} pages</span>
+        </div>
+        {{end}}
         {{if .Book.ISBN}}<p class="book-meta">ISBN: {{.Book.ISBN}}</p>{{end}}
       </div>
     </article>

@@ -32,6 +32,15 @@ func bookToView(b Book) bookView {
 	if b.ISBN != nil {
 		v.ISBN = *b.ISBN
 	}
+	if b.CurrentPage != nil && b.TotalPages != nil && *b.TotalPages > 0 {
+		v.CurrentPage = *b.CurrentPage
+		v.TotalPages = *b.TotalPages
+		v.Progress = *b.CurrentPage * 100 / *b.TotalPages
+		if v.Progress > 100 {
+			v.Progress = 100
+		}
+		v.HasProgress = true
+	}
 	return v
 }
 
@@ -84,7 +93,35 @@ func bookToRow(b Book) adminBookRow {
 	if b.Notes != nil {
 		r.Notes = *b.Notes
 	}
+	if b.CurrentPage != nil {
+		r.CurrentPage = *b.CurrentPage
+	}
+	if b.TotalPages != nil {
+		r.TotalPages = *b.TotalPages
+	}
 	return r
+}
+
+// formPageValue parses an optional non-negative page count from a form field.
+// It returns nil (and no message) when the field is empty.
+func formPageValue(r *http.Request, name string) (*int, string) {
+	raw := strings.TrimSpace(r.FormValue(name))
+	if raw == "" {
+		return nil, ""
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return nil, "Page numbers must be whole numbers of 0 or more"
+	}
+	return &n, ""
+}
+
+// validProgress checks that a current page count does not exceed the total.
+func validProgress(currentPage, totalPages *int) string {
+	if currentPage != nil && totalPages != nil && *currentPage > *totalPages {
+		return "Current page cannot exceed total pages"
+	}
+	return ""
 }
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
@@ -290,6 +327,22 @@ func (a *App) adminAddBook(w http.ResponseWriter, r *http.Request) {
 	if v := strings.TrimSpace(r.FormValue("notes")); v != "" {
 		b.Notes = &v
 	}
+	currentPage, msg := formPageValue(r, "current_page")
+	if msg != "" {
+		web.RedirectWithError(w, r, "/admin", msg)
+		return
+	}
+	totalPages, msg := formPageValue(r, "total_pages")
+	if msg != "" {
+		web.RedirectWithError(w, r, "/admin", msg)
+		return
+	}
+	if msg := validProgress(currentPage, totalPages); msg != "" {
+		web.RedirectWithError(w, r, "/admin", msg)
+		return
+	}
+	b.CurrentPage = currentPage
+	b.TotalPages = totalPages
 	if _, err := insertBook(a.DB, b); err != nil {
 		a.Log.Error("insert book", "err", err)
 		web.RedirectWithError(w, r, "/admin", "Failed to add book")
@@ -460,7 +513,21 @@ func (a *App) adminUpdateBook(w http.ResponseWriter, r *http.Request) {
 		web.RedirectWithError(w, r, back, "Invalid status")
 		return
 	}
-	if err := updateBookDetails(a.DB, id, title, authors, r.FormValue("isbn"), r.FormValue("cover_url"), r.FormValue("notes"), status); err != nil {
+	currentPage, msg := formPageValue(r, "current_page")
+	if msg != "" {
+		web.RedirectWithError(w, r, back, msg)
+		return
+	}
+	totalPages, msg := formPageValue(r, "total_pages")
+	if msg != "" {
+		web.RedirectWithError(w, r, back, msg)
+		return
+	}
+	if msg := validProgress(currentPage, totalPages); msg != "" {
+		web.RedirectWithError(w, r, back, msg)
+		return
+	}
+	if err := updateBookDetails(a.DB, id, title, authors, r.FormValue("isbn"), r.FormValue("cover_url"), r.FormValue("notes"), status, currentPage, totalPages); err != nil {
 		a.Log.Error("update book details", "err", err)
 		web.RedirectWithError(w, r, back, "Failed to save book")
 		return

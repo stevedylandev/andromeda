@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS books (
     isbn          TEXT,
     cover_url     TEXT,
     notes         TEXT,
+    current_page  INTEGER,
+    total_pages   INTEGER,
     status        TEXT NOT NULL CHECK (status IN ('read','reading','shelf','wishlist')),
     added_at      INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL
@@ -41,28 +43,32 @@ CREATE TABLE IF NOT EXISTS settings (
 `
 
 type Book struct {
-	ID        int64   `json:"id"`
-	GoogleID  *string `json:"google_id,omitempty"`
-	OLKey     *string `json:"key,omitempty"`
-	Title     string  `json:"title"`
-	Authors   string  `json:"authors"`
-	ISBN      *string `json:"isbn,omitempty"`
-	CoverURL  *string `json:"cover_url,omitempty"`
-	Notes     *string `json:"notes,omitempty"`
-	Status    string  `json:"status"`
-	AddedAt   int64   `json:"added_at"`
-	UpdatedAt int64   `json:"updated_at"`
+	ID          int64   `json:"id"`
+	GoogleID    *string `json:"google_id,omitempty"`
+	OLKey       *string `json:"key,omitempty"`
+	Title       string  `json:"title"`
+	Authors     string  `json:"authors"`
+	ISBN        *string `json:"isbn,omitempty"`
+	CoverURL    *string `json:"cover_url,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+	CurrentPage *int    `json:"current_page,omitempty"`
+	TotalPages  *int    `json:"total_pages,omitempty"`
+	Status      string  `json:"status"`
+	AddedAt     int64   `json:"added_at"`
+	UpdatedAt   int64   `json:"updated_at"`
 }
 
 type NewBook struct {
-	GoogleID *string
-	OLKey    *string
-	Title    string
-	Authors  string
-	ISBN     *string
-	CoverURL *string
-	Notes    *string
-	Status   string
+	GoogleID    *string
+	OLKey       *string
+	Title       string
+	Authors     string
+	ISBN        *string
+	CoverURL    *string
+	Notes       *string
+	CurrentPage *int
+	TotalPages  *int
+	Status      string
 }
 
 // Book statuses (categories) stored in the books.status column.
@@ -84,12 +90,13 @@ func defaultLabels() CategoryLabels {
 	return CategoryLabels{Reading: "Reading", Read: "Read", Shelf: "On the Shelf", Wishlist: "Wishlist"}
 }
 
-const selectCols = `id, google_id, ol_key, title, authors, isbn, cover_url, notes, status, added_at, updated_at`
+const selectCols = `id, google_id, ol_key, title, authors, isbn, cover_url, notes, current_page, total_pages, status, added_at, updated_at`
 
 func scanBook(s interface{ Scan(...any) error }) (*Book, error) {
 	var b Book
 	var gid, olKey, isbn, cover, notes sql.NullString
-	err := s.Scan(&b.ID, &gid, &olKey, &b.Title, &b.Authors, &isbn, &cover, &notes, &b.Status, &b.AddedAt, &b.UpdatedAt)
+	var curPage, totalPages sql.NullInt64
+	err := s.Scan(&b.ID, &gid, &olKey, &b.Title, &b.Authors, &isbn, &cover, &notes, &curPage, &totalPages, &b.Status, &b.AddedAt, &b.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -115,6 +122,14 @@ func scanBook(s interface{ Scan(...any) error }) (*Book, error) {
 	if notes.Valid {
 		v := notes.String
 		b.Notes = &v
+	}
+	if curPage.Valid {
+		v := int(curPage.Int64)
+		b.CurrentPage = &v
+	}
+	if totalPages.Valid {
+		v := int(totalPages.Int64)
+		b.TotalPages = &v
 	}
 	return &b, nil
 }
@@ -164,11 +179,18 @@ func insertBook(db *sql.DB, b NewBook) (int64, error) {
 	if b.Notes != nil && *b.Notes != "" {
 		notes = *b.Notes
 	}
+	var curPage, totalPages any
+	if b.CurrentPage != nil && *b.CurrentPage >= 0 {
+		curPage = *b.CurrentPage
+	}
+	if b.TotalPages != nil && *b.TotalPages > 0 {
+		totalPages = *b.TotalPages
+	}
 	res, err := db.Exec(
-		`INSERT INTO books (google_id, ol_key, title, authors, isbn, cover_url, notes, status, added_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO books (google_id, ol_key, title, authors, isbn, cover_url, notes, current_page, total_pages, status, added_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(google_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
-		gid, olKey, b.Title, b.Authors, isbn, cover, notes, b.Status, now, now,
+		gid, olKey, b.Title, b.Authors, isbn, cover, notes, curPage, totalPages, b.Status, now, now,
 	)
 	if err != nil {
 		return 0, err
@@ -176,16 +198,22 @@ func insertBook(db *sql.DB, b NewBook) (int64, error) {
 	return res.LastInsertId()
 }
 
-func updateBookDetails(db *sql.DB, id int64, title, authors, isbn, coverURL, notes, status string) error {
+func updateBookDetails(db *sql.DB, id int64, title, authors, isbn, coverURL, notes, status string, currentPage, totalPages *int) error {
 	optional := func(s string) any {
 		if strings.TrimSpace(s) == "" {
 			return nil
 		}
 		return s
 	}
+	pageOrNull := func(p *int) any {
+		if p == nil || *p < 0 {
+			return nil
+		}
+		return *p
+	}
 	_, err := db.Exec(
-		`UPDATE books SET title = ?, authors = ?, isbn = ?, cover_url = ?, notes = ?, status = ?, updated_at = ? WHERE id = ?`,
-		title, authors, optional(isbn), optional(coverURL), optional(notes), status, time.Now().UTC().Unix(), id,
+		`UPDATE books SET title = ?, authors = ?, isbn = ?, cover_url = ?, notes = ?, current_page = ?, total_pages = ?, status = ?, updated_at = ? WHERE id = ?`,
+		title, authors, optional(isbn), optional(coverURL), optional(notes), pageOrNull(currentPage), pageOrNull(totalPages), status, time.Now().UTC().Unix(), id,
 	)
 	return err
 }
@@ -317,12 +345,14 @@ func migrateBookStatuses(db *sql.DB) error {
 			isbn          TEXT,
 			cover_url     TEXT,
 			notes         TEXT,
+			current_page  INTEGER,
+			total_pages   INTEGER,
 			status        TEXT NOT NULL CHECK (status IN ('read','reading','shelf','wishlist')),
 			added_at      INTEGER NOT NULL,
 			updated_at    INTEGER NOT NULL
 		)`,
-		`INSERT INTO books_migrated (id, google_id, ol_key, title, authors, isbn, cover_url, notes, status, added_at, updated_at)
-			SELECT id, google_id, ol_key, title, authors, isbn, cover_url, notes,
+		`INSERT INTO books_migrated (id, google_id, ol_key, title, authors, isbn, cover_url, notes, current_page, total_pages, status, added_at, updated_at)
+			SELECT id, google_id, ol_key, title, authors, isbn, cover_url, notes, current_page, total_pages,
 				CASE WHEN status = 'want' THEN 'shelf' ELSE status END,
 				added_at, updated_at
 			FROM books`,

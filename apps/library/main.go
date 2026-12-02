@@ -22,6 +22,8 @@ func main() {
 		log.Fatal(err)
 	}
 	db.Exec(`ALTER TABLE books ADD COLUMN ol_key TEXT`)
+	db.Exec(`ALTER TABLE books ADD COLUMN current_page INTEGER`)
+	db.Exec(`ALTER TABLE books ADD COLUMN total_pages INTEGER`)
 	if err := migrateBookStatuses(db); err != nil {
 		log.Fatal(err)
 	}

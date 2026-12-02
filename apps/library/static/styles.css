@@ -123,6 +123,32 @@
   padding-bottom: 0;
 }
 
+/* Reading progress */
+
+.book-progress {
+  position: relative;
+  height: 18px;
+  border: 1px solid #333;
+  background: #121113;
+  margin-top: 0.25rem;
+  overflow: hidden;
+}
+
+.book-progress-fill {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.book-progress-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
 .book-card-link {
   display: block;
   color: inherit;

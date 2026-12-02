@@ -17,11 +17,12 @@ func openLibraryTestDB(t *testing.T) *sql.DB {
 }
 
 func sp(s string) *string { return &s }
+func ip(i int) *int       { return &i }
 
 func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 	db := openLibraryTestDB(t)
 	defer db.Close()
-	id, err := insertBook(db, NewBook{GoogleID: sp("gid"), Title: "Dune", Authors: "Frank Herbert", ISBN: sp("123"), CoverURL: sp("https://cover"), Notes: sp("note"), Status: statusWishlist})
+	id, err := insertBook(db, NewBook{GoogleID: sp("gid"), Title: "Dune", Authors: "Frank Herbert", ISBN: sp("123"), CoverURL: sp("https://cover"), Notes: sp("note"), CurrentPage: ip(120), TotalPages: ip(350), Status: statusWishlist})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,12 +30,26 @@ func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 	if err != nil || book == nil || book.Title != "Dune" || book.GoogleID == nil || *book.GoogleID != "gid" {
 		t.Fatalf("book %#v err %v", book, err)
 	}
-	if err := updateBookDetails(db, id, "Dune", "Frank Herbert", "123", "https://cover", "updated", statusReading); err != nil {
+	if book.CurrentPage == nil || *book.CurrentPage != 120 || book.TotalPages == nil || *book.TotalPages != 350 {
+		t.Fatalf("page progress not stored: %#v", book)
+	}
+	if err := updateBookDetails(db, id, "Dune", "Frank Herbert", "123", "https://cover", "updated", statusReading, ip(180), ip(350)); err != nil {
 		t.Fatal(err)
 	}
 	book, _ = getBook(db, id)
 	if book.Status != statusReading || book.Notes == nil || *book.Notes != "updated" {
 		t.Fatalf("updated book %#v", book)
+	}
+	if book.CurrentPage == nil || *book.CurrentPage != 180 || book.TotalPages == nil || *book.TotalPages != 350 {
+		t.Fatalf("page progress not updated: %#v", book)
+	}
+	// Clearing both fields should null the columns out again.
+	if err := updateBookDetails(db, id, "Dune", "Frank Herbert", "123", "https://cover", "updated", statusReading, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	book, _ = getBook(db, id)
+	if book.CurrentPage != nil || book.TotalPages != nil {
+		t.Fatalf("page progress should be cleared: %#v", book)
 	}
 	books, err := listBooks(db, "reading")
 	if err != nil || len(books) != 1 || books[0].ID != id {
@@ -71,7 +86,8 @@ func TestBookCRUDSearchSettingsAndGoogleHelpers(t *testing.T) {
 }
 
 // legacyBooksSchema mirrors the pre-wishlist schema, whose CHECK constraint
-// only allowed ('read','reading','want').
+// only allowed ('read','reading','want'). The page columns are included
+// because main.go adds them via ALTER TABLE at boot, before any insert.
 const legacyBooksSchema = `
 CREATE TABLE IF NOT EXISTS books (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +98,8 @@ CREATE TABLE IF NOT EXISTS books (
     isbn          TEXT,
     cover_url     TEXT,
     notes         TEXT,
+    current_page  INTEGER,
+    total_pages   INTEGER,
     status        TEXT NOT NULL CHECK (status IN ('read','reading','want')),
     added_at      INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL
@@ -111,7 +129,7 @@ func TestMigrateBookStatuses(t *testing.T) {
 	}
 	defer db.Close()
 
-	wantID, err := insertBook(db, NewBook{Title: "Dune", Authors: "Frank Herbert", Status: "want"})
+	wantID, err := insertBook(db, NewBook{Title: "Dune", Authors: "Frank Herbert", CurrentPage: ip(42), TotalPages: ip(300), Status: "want"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +156,9 @@ func TestMigrateBookStatuses(t *testing.T) {
 	b, err := getBook(db, wantID)
 	if err != nil || b == nil || b.Status != statusShelf {
 		t.Fatalf("want should be remapped to shelf: %#v err %v", b, err)
+	}
+	if b.CurrentPage == nil || *b.CurrentPage != 42 || b.TotalPages == nil || *b.TotalPages != 300 {
+		t.Fatalf("page progress should survive the rebuild: %#v", b)
 	}
 	b, err = getBook(db, readID)
 	if err != nil || b == nil || b.Status != statusRead {

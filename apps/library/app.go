@@ -44,6 +44,12 @@ type bookView struct {
 	ISBN     string
 	CoverURL string
 	Notes    string
+	// Reading progress, populated only when both page counts are set.
+	CurrentPage int
+	TotalPages  int
+	// Progress is the read percentage (0-100) used for the bar fill.
+	Progress    int
+	HasProgress bool
 }
 
 type quoteView struct {
@@ -105,13 +111,15 @@ type quotePageData struct {
 }
 
 type adminBookRow struct {
-	ID       int64
-	Title    string
-	Authors  string
-	ISBN     string
-	CoverURL string
-	Notes    string
-	Status   string
+	ID          int64
+	Title       string
+	Authors     string
+	ISBN        string
+	CoverURL    string
+	Notes       string
+	CurrentPage int
+	TotalPages  int
+	Status      string
 }
 
 type adminSectionView struct {

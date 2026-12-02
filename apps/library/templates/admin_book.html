@@ -67,6 +67,14 @@
           <input type="text" name="cover_url" value="{{.Book.CoverURL}}" />
         </label>
         <label>
+          <span>Current page</span>
+          <input type="number" name="current_page" min="0" value="{{.Book.CurrentPage}}" placeholder="optional" />
+        </label>
+        <label>
+          <span>Total pages</span>
+          <input type="number" name="total_pages" min="1" value="{{.Book.TotalPages}}" placeholder="optional" />
+        </label>
+        <label>
           <span>Notes</span>
           <textarea name="notes" rows="2">{{.Book.Notes}}</textarea>
         </label>
