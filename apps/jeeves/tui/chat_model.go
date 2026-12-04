@@ -25,8 +25,8 @@ type chatModel struct {
 	open     bool
 	messages []Message
 
-	streamContent   strings.Builder
-	streamReasoning strings.Builder
+	streamContent   string
+	streamReasoning string
 	showReasoning   bool
 }
 
@@ -74,9 +74,9 @@ func (c *chatModel) AppendUserEcho(content string) {
 func (c *chatModel) AppendDelta(event StreamEvent) {
 	switch event.Type {
 	case "content":
-		c.streamContent.WriteString(event.Text)
+		c.streamContent += event.Text
 	case "reasoning":
-		c.streamReasoning.WriteString(event.Text)
+		c.streamReasoning += event.Text
 	}
 	c.rebuild(true)
 }
@@ -92,12 +92,12 @@ func (c *chatModel) LastAssistantContent() string {
 			return c.messages[i].Content
 		}
 	}
-	return c.streamContent.String()
+	return c.streamContent
 }
 
 func (c *chatModel) resetStream() {
-	c.streamContent.Reset()
-	c.streamReasoning.Reset()
+	c.streamContent = ""
+	c.streamReasoning = ""
 }
 
 func (c *chatModel) wrap(text string) string {
@@ -116,14 +116,14 @@ func (c *chatModel) rebuild(scroll bool) {
 		for _, message := range c.messages {
 			b.WriteString(c.renderMessage(message))
 		}
-		if c.streamContent.Len() > 0 || c.streamReasoning.Len() > 0 {
-			if c.showReasoning && c.streamReasoning.Len() > 0 {
-				b.WriteString(reasoningStyle.Render(c.wrap("thinking\n"+c.streamReasoning.String())) + "\n")
+		if c.streamContent != "" || c.streamReasoning != "" {
+			if c.showReasoning && c.streamReasoning != "" {
+				b.WriteString(reasoningStyle.Render(c.wrap("thinking\n"+c.streamReasoning)) + "\n")
 			}
 			b.WriteString(assistantLabel.Render("jeeves") + "\n")
-			b.WriteString(c.wrap(c.streamContent.String()+" ▌") + "\n\n")
+			b.WriteString(c.wrap(c.streamContent+" ▌") + "\n\n")
 		}
-		if len(c.messages) == 0 && c.streamContent.Len() == 0 && c.streamReasoning.Len() == 0 {
+		if len(c.messages) == 0 && c.streamContent == "" && c.streamReasoning == "" {
 			b.WriteString(emptyStyle.Render(c.wrap("No messages yet. Press i to write, m to change model.")))
 		}
 	}
